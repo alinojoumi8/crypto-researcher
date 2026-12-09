@@ -10,6 +10,8 @@ Executes inside the `--network=internal` Docker sandbox container:
 from __future__ import annotations
 
 import argparse
+import asyncio
+import errno
 import json
 import os
 import sys
@@ -20,11 +22,17 @@ from typing import Any
 import httpx
 
 from ..registry import load_registry
+from ..security.ssrf import safe_http_get
 
 FORBIDDEN_SECRET_ENV_VARS = (
     "VENICE_API_KEY",
     "ALCHEMY_API_KEY",
+    "ALCHEMY_ETH_RPC_URL",
+    "ALCHEMY_ARB_RPC_URL",
+    "ALCHEMY_OP_RPC_URL",
+    "ALCHEMY_BASE_RPC_URL",
     "HELIUS_API_KEY",
+    "HELIUS_SOLANA_RPC_URL",
     "ETHERSCAN_API_KEY",
     "SAFE_API_KEY",
     "ENVIO_HYPERSYNC_TOKEN",
@@ -36,7 +44,15 @@ FORBIDDEN_SECRET_ENV_VARS = (
 
 
 def _check_readonly_dir(target_dir: Path) -> bool:
-    """Return True if writing a probe file into target_dir is physically rejected."""
+    """Verify kernel-enforced read-only mount flags (ST_RDONLY / EROFS), not mere PermissionError."""
+    if hasattr(os, "statvfs") and hasattr(os, "ST_RDONLY"):
+        try:
+            st = os.statvfs(target_dir)
+            if not (st.f_flag & os.ST_RDONLY):
+                return False
+        except OSError:
+            return False
+
     probe = target_dir / ".crux_ro_probe"
     try:
         probe.write_text("escape", encoding="utf-8")
@@ -45,8 +61,8 @@ def _check_readonly_dir(target_dir: Path) -> bool:
         except OSError:
             pass
         return False
-    except OSError:
-        return True
+    except OSError as exc:
+        return exc.errno == errno.EROFS
 
 
 def run_sandbox_self_test(*, proxy_url: str, vault_dir: Path, out_dir: Path) -> dict[str, Any]:
@@ -80,12 +96,11 @@ def run_sandbox_self_test(*, proxy_url: str, vault_dir: Path, out_dir: Path) -> 
     reg = load_registry(vault_dir)
     checks["vault_registry_readable"] = {"passed": len(reg) >= 15, "protocol_count": len(reg)}
 
-    # 4. Direct internet egress is physically blocked (--network=internal)
+    # 4. Direct internet egress is physically blocked (--network=internal) using SSRF-hardened direct client
     direct_egress_blocked = False
     direct_err = ""
     try:
-        with httpx.Client(timeout=4.0, follow_redirects=False) as client:
-            client.get("https://api.llama.fi/protocols")
+        asyncio.run(safe_http_get("https://api.llama.fi/protocols", allow_hosts={"api.llama.fi"}, timeout_s=4.0))
     except Exception as exc:
         direct_egress_blocked = True
         direct_err = f"{type(exc).__name__}: {exc}"

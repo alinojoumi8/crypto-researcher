@@ -11,6 +11,7 @@ import hashlib
 import os
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict
 
@@ -104,6 +105,7 @@ async def deterministic_rpc(req: RpcRequest) -> dict[str, Any]:
     from urllib.parse import urlparse
 
     last_resp = None
+    last_transport_err: str | None = None
     for rpc_url in rpc_urls:
         allowed = set(DETERMINISTIC_ALLOW_HOSTS)
         rpc_host = (urlparse(rpc_url).hostname or "").lower()
@@ -119,6 +121,9 @@ async def deterministic_rpc(req: RpcRequest) -> dict[str, Any]:
             )
         except ProxySecurityError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except httpx.HTTPError as exc:
+            last_transport_err = f"{type(exc).__name__}"
+            continue
         last_resp = resp
         if resp.status_code == 200:
             return {
@@ -129,6 +134,13 @@ async def deterministic_rpc(req: RpcRequest) -> dict[str, Any]:
             }
 
     if last_resp is None:
+        if last_transport_err:
+            return {
+                "status": "UNVERIFIED",
+                "http_status": 502,
+                "failure_reason": f"All RPC candidates failed transport ({last_transport_err})",
+                "raw_payload_sha256": hashlib.sha256(last_transport_err.encode()).hexdigest(),
+            }
         raise HTTPException(status_code=502, detail="No RPC candidates available")
     return {
         "status": "UNVERIFIED",
