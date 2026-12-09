@@ -1,6 +1,6 @@
-# Hardened Air-Gapped Deterministic Sandbox (Gate V3.3)
-# Mounted with crux-vault/:ro and ephemeral /out only; zero API keys; --network=internal.
-FROM python:3.12-slim
+# Hardened Air-Gapped Deterministic Runtime Image (Gates V3.1, V3.3)
+# Used by both `data-proxy` (egress + internal) and `sandbox` (--network=internal, :ro vault, zero API keys).
+FROM python:3.13-slim
 
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin crux-sandbox \
     && mkdir -p /app /vault /out \
@@ -8,11 +8,11 @@ RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin crux-sandbox \
 
 WORKDIR /app
 COPY pyproject.toml ./
+COPY research/00-EXECUTIVE-RECOMMENDATION.md ./research/00-EXECUTIVE-RECOMMENDATION.md
 COPY src ./src
 
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir --no-deps -e . \
-    && pip install --no-cache-dir pydantic httpx pyyaml duckdb
+    && pip install --no-cache-dir .
 
 USER crux-sandbox
 ENV PYTHONDONTWRITEBYTECODE=1 \

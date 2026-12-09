@@ -11,6 +11,16 @@ services:
       - crux_internal
     ports:
       - "127.0.0.1:8787:8787"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 3s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     read_only: true
     tmpfs:
       - /tmp
@@ -28,13 +38,22 @@ services:
       - crux_internal
     ports:
       - "127.0.0.1:4000:4000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     restart: unless-stopped
 
   sandbox:
     build:
       context: ..
       dockerfile: docker/sandbox.Dockerfile
-    # Physically isolated from internet — only reaches data-proxy via crux_internal
+    # Physically isolated from internet — only reaches data-proxy via crux_internal (Gate V3.3)
+    depends_on:
+      data-proxy:
+        condition: service_healthy
     networks:
       - crux_internal
     environment:
