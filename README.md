@@ -33,6 +33,7 @@ uv run crux resolve --dry-run
 
 # 6. Phase 2 — 24/7 Watchdog & Blind Cross-Model Bull/Bear Court
 uv run crux watch --once
+# Requires VENICE_API_KEY in .env (dispatches parallel DeepSeek benches + GLM-5.3 Judge):
 uv run crux court aave
 
 # 7. Phase 3 — Live Baselines, DuckDB Contagion Graph, Simulator & Shadow Ratchet
