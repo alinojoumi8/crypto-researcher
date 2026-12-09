@@ -9,6 +9,8 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+  path_filters:
+    - "!crux-vault/protocols/**/receipts/*.json"
   path_instructions:
     - path: "src/crux/**"
       instructions: |

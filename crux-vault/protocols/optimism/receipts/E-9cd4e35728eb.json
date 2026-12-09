@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-9cd4e35728eb",
+  "canonical_asset": {
+    "protocol_slug": "optimism",
+    "chain_id": "eip155:10",
+    "token_address": "0x4200000000000000000000000000000000000042",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AOPUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:42Z",
+  "observed_at_utc": "2026-12-09T04:49:44.161280Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "DefiLlama /summary/fees returned HTTP 400",
+  "raw_payload_sha256": "998f565f826c7ea470f0c8f41796c420dc97bbd3a19b7f20720b771a26d117dc",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

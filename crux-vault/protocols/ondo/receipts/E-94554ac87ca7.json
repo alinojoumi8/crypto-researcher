@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-94554ac87ca7",
+  "canonical_asset": {
+    "protocol_slug": "ondo",
+    "chain_id": "eip155:1",
+    "token_address": "0xfAbA6f8e4a5E8Ab82F62fe7C39859FA577269BE3",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AONDOUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:ONDOUSDT",
+  "block_or_bar_ts": "2026-12-09T04:49:47Z",
+  "observed_at_utc": "2026-12-09T04:49:48.035338Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "49b03daa1dab45e8e1f448512eeff44552d7dde4cfcd1a838b92124ca9c23cde",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.2250",
+    "cex_depth_plus_minus_2pct_usd": "369884.26",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "15.8",
+    "sell_impact_250k_bps": "86.8",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.9913"
+  },
+  "metadata": {}
+}

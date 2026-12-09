@@ -1,0 +1,48 @@
+{
+  "receipt_id": "E-2f494784e204",
+  "canonical_asset": {
+    "protocol_slug": "maple",
+    "chain_id": "eip155:1",
+    "token_address": "0x643C4E15d7d62Ad0aBeC4a9BD4b001aA3Ef52d66",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ASYRUPUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "ee31a23735e284c77d73f599b23ff185610949b07c2f2f2f9ed1530071f49f09",
+  "source_id": "evm_jsonrpc:eth-mainnet.g.alchemy.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26590353:0x3cac83026a52",
+  "observed_at_utc": "2026-12-09T04:49:47.443619Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "fad4386d85ea0652fe5cb9bdb805f947c919ff747b87bbf1468f82ae50823d3b",
+  "replay_command": "cast storage --block 26590353 0x643C4E15d7d62Ad0aBeC4a9BD4b001aA3Ef52d66 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26590353",
+    "is_upgradeable_proxy": "true",
+    "proxy_standard": "eip1967",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "eip1967_implementation": "0x6eD767EBCfF51533E5181f7bf818F2b9bD767aec",
+    "contract_name": "MapleToken"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26590353,
+    "block_hash": "0x3cac83026a520fe33583918afca02fbd8e3a03cce5a743ed45c221e66fc96843",
+    "target_address": "0x643C4E15d7d62Ad0aBeC4a9BD4b001aA3Ef52d66",
+    "live_decimals": 18,
+    "proxy_standard": "eip1967",
+    "eip1967_implementation": "0x6eD767EBCfF51533E5181f7bf818F2b9bD767aec",
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "exact_match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "MapleToken",
+    "safe_admin_multisig": null
+  }
+}

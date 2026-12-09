@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-6cb148528343",
+  "canonical_asset": {
+    "protocol_slug": "usdt-ethereum",
+    "chain_id": "eip155:1",
+    "token_address": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3AUSDCUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:50:01Z",
+  "observed_at_utc": "2026-12-09T04:50:01.625721Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "5707b70f573f37a6f558ade2e0f69f89112859bb8627c34e4d23003859eddaeb",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "0.00",
+    "net_deduplicated_tvl_usd": "0.00",
+    "excluded_double_or_borrowed_tvl_usd": "0.00",
+    "excluded_tvl_pct": "0.0"
+  },
+  "metadata": {}
+}

@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-81b6486b7f28",
+  "canonical_asset": {
+    "protocol_slug": "convex",
+    "chain_id": "eip155:1",
+    "token_address": "0x4e3FBD56CD56c3e72c1403e103b45Db9da5B9D2B",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ACVXUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:41Z",
+  "observed_at_utc": "2026-12-09T04:49:43.531117Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "675740365d55c38c988e3f8407f43664c73825916c7b4f2b433882b5e347d373",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "139772.00",
+    "fees_30d_usd": "1277468.00",
+    "annualized_fees_usd": "15329616.00"
+  },
+  "metadata": {}
+}

@@ -1,0 +1,47 @@
+{
+  "receipt_id": "E-29d7d7740cc9",
+  "canonical_asset": {
+    "protocol_slug": "gmx",
+    "chain_id": "eip155:42161",
+    "token_address": "0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AGMXUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "ee31a23735e284c77d73f599b23ff185610949b07c2f2f2f9ed1530071f49f09",
+  "source_id": "evm_jsonrpc:arbitrum-one-rpc.publicnode.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "531624866:0x94148dfe7fa2",
+  "observed_at_utc": "2026-12-09T04:49:35.940150Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "31230b4540c7b4ab0de9ca752351e6cc5a2224e54c7eef305d769e67eeb2ec66",
+  "replay_command": "cast storage --block 531624866 0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "531624866",
+    "is_upgradeable_proxy": "false",
+    "proxy_standard": "none",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "contract_name": "GMX"
+  },
+  "metadata": {
+    "chain_id": "eip155:42161",
+    "block_number": 531624866,
+    "block_hash": "0x94148dfe7fa2ad8753031a836c9cd482e803b2088b541d874c423e3f33472fdd",
+    "target_address": "0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a",
+    "live_decimals": 18,
+    "proxy_standard": "none",
+    "eip1967_implementation": null,
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "GMX",
+    "safe_admin_multisig": null
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-7a82ca2449b6",
+  "canonical_asset": {
+    "protocol_slug": "yearn",
+    "chain_id": "eip155:1",
+    "token_address": "0x0bc529c00C6401aEF6D220BE8C6Ea1667F6Ad93e",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AYFIUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:38Z",
+  "observed_at_utc": "2026-12-09T04:49:41.782601Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "ac94c01011d007259f1aa6b2f6d6d7da3269599c07d956190be2757f3b2f18d0",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "123771474.10",
+    "net_deduplicated_tvl_usd": "123771474.10",
+    "excluded_double_or_borrowed_tvl_usd": "0.00",
+    "excluded_tvl_pct": "0.0"
+  },
+  "metadata": {}
+}

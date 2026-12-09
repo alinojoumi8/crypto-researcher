@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-f8b0d49ec77a",
+  "canonical_asset": {
+    "protocol_slug": "sushi",
+    "chain_id": "eip155:1",
+    "token_address": "0x6B3595068778DD592e39A122f4f5a5cF09C90fE2",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ASUSHIUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:50:06Z",
+  "observed_at_utc": "2026-12-09T04:50:07.134205Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "27f92806d9cfa2d372bdb0a49ad46ce3232fcd9ff80a8825b156a2c01036c613",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "29351720.73",
+    "net_deduplicated_tvl_usd": "25221439.56",
+    "excluded_double_or_borrowed_tvl_usd": "4130281.16",
+    "excluded_tvl_pct": "14.1"
+  },
+  "metadata": {}
+}

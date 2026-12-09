@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-1120061af6a6",
+  "canonical_asset": {
+    "protocol_slug": "etherfi",
+    "chain_id": "eip155:1",
+    "token_address": "0xFe0c30065B384F05761f15d0CC899D4F9F9Cc0eB",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AETHFIUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:31Z",
+  "observed_at_utc": "2026-12-09T04:49:32.861670Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "beab900ff75cc28acb6a913bcdac2f796ac36c735be3e7eedbb12c987db6e147",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "3336173427.31",
+    "net_deduplicated_tvl_usd": "3134629220.31",
+    "excluded_double_or_borrowed_tvl_usd": "201544207.00",
+    "excluded_tvl_pct": "6.0"
+  },
+  "metadata": {}
+}

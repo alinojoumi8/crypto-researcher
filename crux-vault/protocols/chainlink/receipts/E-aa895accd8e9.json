@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-aa895accd8e9",
+  "canonical_asset": {
+    "protocol_slug": "chainlink",
+    "chain_id": "eip155:1",
+    "token_address": "0x514910771AF9Ca656af840dff83E8264EcF986CA",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ALINKUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:34Z",
+  "observed_at_utc": "2026-12-09T04:49:37.718538Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "6adf65abec7cb56bc070af1061ecca3844a24994ddb0f71c9a880a666579f9df",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "2867.00",
+    "fees_30d_usd": "4609229.00",
+    "annualized_fees_usd": "55310748.00"
+  },
+  "metadata": {}
+}

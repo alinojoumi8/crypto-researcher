@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-0a52bfc88f9f",
+  "canonical_asset": {
+    "protocol_slug": "pyth",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3APYTHUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:PYTHUSDT",
+  "block_or_bar_ts": "2026-12-09T04:49:57Z",
+  "observed_at_utc": "2026-12-09T04:49:57.877566Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "8b61f647417cdffa4c8ab87520823ab481546aed934ace7df723a1f88ec281d4",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.0405",
+    "cex_depth_plus_minus_2pct_usd": "94315.35",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "32.6",
+    "sell_impact_250k_bps": "2522.7",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.7477"
+  },
+  "metadata": {}
+}

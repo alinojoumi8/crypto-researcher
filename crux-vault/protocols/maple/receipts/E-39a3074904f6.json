@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-39a3074904f6",
+  "canonical_asset": {
+    "protocol_slug": "maple",
+    "chain_id": "eip155:1",
+    "token_address": "0x643C4E15d7d62Ad0aBeC4a9BD4b001aA3Ef52d66",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ASYRUPUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:47Z",
+  "observed_at_utc": "2026-12-09T04:49:48.695062Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "ded209fe93f2534ddb9633f2fa0ca08c4fe07981cad6addcf25495bd50644bbb",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "3609281197.03",
+    "net_deduplicated_tvl_usd": "1806677800.07",
+    "excluded_double_or_borrowed_tvl_usd": "1802603396.96",
+    "excluded_tvl_pct": "49.9"
+  },
+  "metadata": {}
+}

@@ -1,0 +1,38 @@
+{
+  "receipt_id": "E-7dd7414f7c30",
+  "canonical_asset": {
+    "protocol_slug": "marinade",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "MNDEFzGvMt87ueuHvVU9VcTqsAP5b3fTGPsHuuPA5ey",
+    "decimals": 9,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3ASOLUSDT&tf=4h"
+  },
+  "verifier_name": "solana_mint_authority_audit.py",
+  "script_sha256": "461b88988e24c898a5ea5a771a09e2cceedf2915ee8b9048ceb84428e7dcde69",
+  "source_id": "solana_jsonrpc:mainnet.helius-rpc.com",
+  "block_or_bar_ts": "slot:479267640",
+  "observed_at_utc": "2026-12-09T04:49:56.481662Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "fe0c8981751d78b01e9a9dac1c52b10d736a8d2e6e35d65b0242c605e84969d8",
+  "replay_command": null,
+  "extracted_metrics": {
+    "solana_slot": "479267640",
+    "is_token_2022": "false",
+    "mint_authority_active": "false",
+    "freeze_authority_active": "false",
+    "extension_count": "0",
+    "live_decimals": "9"
+  },
+  "metadata": {
+    "slot": "479267640",
+    "mint": "MNDEFzGvMt87ueuHvVU9VcTqsAP5b3fTGPsHuuPA5ey",
+    "owner_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "is_token_2022": false,
+    "decimals": 9,
+    "mint_authority": null,
+    "freeze_authority": null,
+    "extensions": []
+  }
+}

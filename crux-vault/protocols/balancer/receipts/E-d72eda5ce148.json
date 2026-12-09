@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-d72eda5ce148",
+  "canonical_asset": {
+    "protocol_slug": "balancer",
+    "chain_id": "eip155:1",
+    "token_address": "0xba100000625a3754423978a60c9317c58a424e3D",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ABALUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:40Z",
+  "observed_at_utc": "2026-12-09T04:49:50.050617Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "75d79344fbf1518f64a23950bd766560c17ad8377443f63e7064611160c931cb",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "1195.00",
+    "fees_30d_usd": "51194.10",
+    "annualized_fees_usd": "614329.20"
+  },
+  "metadata": {}
+}

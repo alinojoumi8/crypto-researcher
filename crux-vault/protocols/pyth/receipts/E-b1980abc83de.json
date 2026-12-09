@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-b1980abc83de",
+  "canonical_asset": {
+    "protocol_slug": "pyth",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3APYTHUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:55Z",
+  "observed_at_utc": "2026-12-09T04:49:57.069112Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "DefiLlama /summary/fees returned HTTP 400",
+  "raw_payload_sha256": "30f05c8994cd9e86c021b8f6d073bdc726a43f6b9bd37c145dc847664fede2c5",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

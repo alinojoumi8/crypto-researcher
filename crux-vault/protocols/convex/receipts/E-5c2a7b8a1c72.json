@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-5c2a7b8a1c72",
+  "canonical_asset": {
+    "protocol_slug": "convex",
+    "chain_id": "eip155:1",
+    "token_address": "0x4e3FBD56CD56c3e72c1403e103b45Db9da5B9D2B",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ACVXUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:41Z",
+  "observed_at_utc": "2026-12-09T04:49:42.740786Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "ef9bcc72d478d1f7eabff3cdcd4ce15c6e861375a96d77649b949ad4c8489fba",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "406341219.47",
+    "net_deduplicated_tvl_usd": "320430688.16",
+    "excluded_double_or_borrowed_tvl_usd": "85910531.31",
+    "excluded_tvl_pct": "21.1"
+  },
+  "metadata": {}
+}

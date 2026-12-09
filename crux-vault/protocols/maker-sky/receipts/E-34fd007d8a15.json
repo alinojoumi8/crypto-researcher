@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-34fd007d8a15",
+  "canonical_asset": {
+    "protocol_slug": "maker-sky",
+    "chain_id": "eip155:1",
+    "token_address": "0x9f8F72aA9304c8B593d555F12eF6589cC3A579A2",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AMKRUSDT&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "1213bb6368bb40a9d2b885dcf937e2c356ca8790354d0ba7d1a006035388ca45",
+  "source_id": "github_commits:makerdao/dss",
+  "block_or_bar_ts": "2026-12-09T04:49:35Z",
+  "observed_at_utc": "2026-12-09T04:49:36.325776Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "GitHub fetch error: ProxySecurityError: Blocked HTTP redirect (301) from https://api.github.com/repos/makerdao/dss/commits",
+  "raw_payload_sha256": "dd85620ec8887c9fcfd59b7e510cec450a584ac2113dab93d691e7ad995f8e79",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

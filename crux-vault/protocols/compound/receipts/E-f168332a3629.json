@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-f168332a3629",
+  "canonical_asset": {
+    "protocol_slug": "compound",
+    "chain_id": "eip155:1",
+    "token_address": "0xc00e94Cb662C3520282E6f5717214004A7f26888",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ACOMPUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:31Z",
+  "observed_at_utc": "2026-12-09T04:49:31.640736Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "5b34d7919b4e3719589ba028b70aced7accf951d28f30ed49beac6d9c37b36cf",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "1827220376.00",
+    "net_deduplicated_tvl_usd": "999300824.00",
+    "excluded_double_or_borrowed_tvl_usd": "827919552.00",
+    "excluded_tvl_pct": "45.3"
+  },
+  "metadata": {}
+}

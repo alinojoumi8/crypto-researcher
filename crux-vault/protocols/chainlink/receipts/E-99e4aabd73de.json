@@ -1,0 +1,47 @@
+{
+  "receipt_id": "E-99e4aabd73de",
+  "canonical_asset": {
+    "protocol_slug": "chainlink",
+    "chain_id": "eip155:1",
+    "token_address": "0x514910771AF9Ca656af840dff83E8264EcF986CA",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ALINKUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "ee31a23735e284c77d73f599b23ff185610949b07c2f2f2f9ed1530071f49f09",
+  "source_id": "evm_jsonrpc:eth-mainnet.g.alchemy.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26590352:0xaa9dd5bcd015",
+  "observed_at_utc": "2026-12-09T04:49:34.777569Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "902658e2f88f6dc7a78e4f148bdcc19fc0d6b8a629a62d78920e2df58651f454",
+  "replay_command": "cast storage --block 26590352 0x514910771AF9Ca656af840dff83E8264EcF986CA 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26590352",
+    "is_upgradeable_proxy": "false",
+    "proxy_standard": "none",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "contract_name": "LinkToken"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26590352,
+    "block_hash": "0xaa9dd5bcd015e0bdeec38b44154b0f150f96299dac7fb00397dd03af54541f5e",
+    "target_address": "0x514910771AF9Ca656af840dff83E8264EcF986CA",
+    "live_decimals": 18,
+    "proxy_standard": "none",
+    "eip1967_implementation": null,
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "LinkToken",
+    "safe_admin_multisig": null
+  }
+}

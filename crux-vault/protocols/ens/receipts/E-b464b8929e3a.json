@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-b464b8929e3a",
+  "canonical_asset": {
+    "protocol_slug": "ens",
+    "chain_id": "eip155:1",
+    "token_address": "0xC18360217D8F7Ab5e7c516566761Ea12Ce7F9D72",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AENSUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:52Z",
+  "observed_at_utc": "2026-12-09T04:49:54.183728Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "5da4387371cab117ab21f2ddbb0ffc6cc6a8f8c0899a690d3b275f9823e81980",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "7124.00",
+    "fees_30d_usd": "260633.00",
+    "annualized_fees_usd": "3127596.00"
+  },
+  "metadata": {}
+}

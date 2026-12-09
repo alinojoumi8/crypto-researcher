@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-c9418a82e60a",
+  "canonical_asset": {
+    "protocol_slug": "ens",
+    "chain_id": "eip155:1",
+    "token_address": "0xC18360217D8F7Ab5e7c516566761Ea12Ce7F9D72",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AENSUSDT&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "1213bb6368bb40a9d2b885dcf937e2c356ca8790354d0ba7d1a006035388ca45",
+  "source_id": "github_commits:ensdomains/ens-contracts",
+  "block_or_bar_ts": "2026-12-09T04:49:54Z",
+  "observed_at_utc": "2026-12-09T04:49:55.059194Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "eb572a49c7ca3591655db0eb9af4469e8550d3e5fcf14fbc5541418af8a88d76",
+  "replay_command": null,
+  "extracted_metrics": {
+    "commits_90d_total": "14",
+    "commits_90d_substantive": "12",
+    "unique_core_authors_90d": "3",
+    "commit_noise_pct": "14.3"
+  },
+  "metadata": {}
+}

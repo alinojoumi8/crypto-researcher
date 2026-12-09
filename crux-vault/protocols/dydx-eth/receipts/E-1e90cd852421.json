@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-1e90cd852421",
+  "canonical_asset": {
+    "protocol_slug": "dydx-eth",
+    "chain_id": "eip155:1",
+    "token_address": "0x92D6C1e31e14520e676a687F0a93788B716BEff5",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ADYDXUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:50:05Z",
+  "observed_at_utc": "2026-12-09T04:50:05.877166Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "56d13b6c7e5828dbf6ca8d48a5f6563e2eb02499df87d7565edd31f9cb350a41",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "9484.00",
+    "fees_30d_usd": "209406.00",
+    "annualized_fees_usd": "2512872.00"
+  },
+  "metadata": {}
+}
