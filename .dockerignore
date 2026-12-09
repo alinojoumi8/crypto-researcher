@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.env.local
+.crux-runtime
+.pytest_cache
+.pytest_tmp
+.ruff_cache
+__pycache__
+*.pyc
+tests
+crux-vault
