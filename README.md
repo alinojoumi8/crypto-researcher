@@ -55,6 +55,10 @@ uv run crux dashboard --host 127.0.0.1 --port 8080
 Run the Read-Only Data Proxy and physically air-gapped `--network=internal` sandbox self-test (proves zero leaked secret/RPC env vars, kernel `ST_RDONLY`/`EROFS` read-only `/vault` and `/app`, blocked direct internet egress, `403` write-RPC & SSRF blocks, and live proxy SHA-256 verification):
 
 ```powershell
+# 1. Create local .env from template (all paid/push keys are optional; keyless public RPC/API fallbacks work out of the box)
+Copy-Item .env.example .env   # or: cp .env.example .env
+
+# 2. Build & run the Read-Only Data Proxy + isolated sandbox self-test
 docker compose -f docker/docker-compose.yml build data-proxy sandbox
 docker compose -f docker/docker-compose.yml up -d data-proxy
 docker compose -f docker/docker-compose.yml --profile run run --rm sandbox --self-test
@@ -81,5 +85,5 @@ uv run pytest tests/integration_live/ -v -m live
 
 - **Zero Hallucinated Numbers (Gate D2):** Non-LLM Citation & Decimal Linter blocks any prose metric missing a fresh SHA-256 `EvidenceReceipt` matching within `±0.5%`, and forces verbatim `[UNVERIFIED]` tags on failed/402/429 upstreams.
 - **Physical Prompt-Injection Quarantine (Gate V3.2):** Untrusted narratives (`Q1`) are stripped of hidden HTML/Unicode/imperatives and physically severed from deterministic verifiers (`AU`).
-- **Read-Only Data Proxy & Air-Gapped Sandbox (Gates V3.1, V3.3):** All API keys stay outside the sandbox; outbound proxy requests enforce HTTPS, host allow-lists, SSRF deny-lists, `eth_chainId` validation, and `follow_redirects=False`; zero wallet-signing methods allowed.
+- **Read-Only Data Proxy & Air-Gapped Sandbox (Gates V3.1, V3.3):** All API keys stay outside the sandbox; outbound proxy requests enforce HTTPS, host allow-lists, SSRF deny-lists, and `follow_redirects=False` with zero wallet-signing methods allowed, while the EVM verifier (`src/crux/verifiers/evm_proxy_admin_audit.py`) additionally validates `eth_chainId` against the target chain before reading contract state.
 - **Tradoor Interoperability (Gate A6):** Zero forks and zero Rust crate linking (`AGPL-3.0-only`). Every dossier includes a zero-coupling clickable Tradoor chart deep-link (`https://tradoorterminal.com/?market=...&tf=4h`).
