@@ -32,7 +32,7 @@ jobs:
       - name: Install Python 3.13 & dependencies
         run: |
           uv python install 3.13
-          uv sync --frozen --dev
+          uv sync --frozen --extra dev
 
       - name: Ruff static lint check
         run: uv run ruff check src tests
@@ -63,7 +63,7 @@ jobs:
       - name: Install Python 3.13 & dependencies
         run: |
           uv python install 3.13
-          uv sync --frozen --dev
+          uv sync --frozen --extra dev
 
       - name: Run live external endpoint integration tests (zero mocks)
         run: uv run pytest tests/integration_live/ -v -m live
