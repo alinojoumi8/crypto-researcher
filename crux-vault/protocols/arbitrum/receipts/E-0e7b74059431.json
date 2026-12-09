@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-0e7b74059431",
+  "canonical_asset": {
+    "protocol_slug": "arbitrum",
+    "chain_id": "eip155:42161",
+    "token_address": "0x912CE59144191C1204E64559FE8253a0e49E6548",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AARBUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-02T23:50:24Z",
+  "observed_at_utc": "2026-12-02T23:50:28.837060Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "DefiLlama /protocol returned HTTP 400",
+  "raw_payload_sha256": "21b48f031a2850b5743809e9bf2c59e0e8ad5999458ae253816094be20358907",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

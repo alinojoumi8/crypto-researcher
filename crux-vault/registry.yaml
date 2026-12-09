@@ -1,0 +1,259 @@
+# Crux v2 Canonical Protocol Registry (Phase 1 MVP — 15 Non-Cherry-Picked Protocols)
+# Gate V1.2: Every asset carries canonical (chain_id, checksum_address / Solana base58 mint).
+# Gate V5.2: Includes major EVM DeFi/L2, Solana incl. Token-2022, and distressed/high-risk benchmarks.
+
+schema_version: 1
+protocols:
+  # --- Major EVM DeFi & L2 (6) ---
+  - slug: aave
+    name: Aave
+    category: lending
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9"
+    proxy_contracts:
+      - label: "Aave V3 Pool Proxy"
+        chain_id: "eip155:1"
+        address: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2"
+    defillama_slug: "aave"
+    coingecko_id: "aave"
+    github_repo: "aave-dao/aave-v3-origin"
+    snapshot_space: "aave.eth"
+    tradoor_market: "binance-perp:AAVEUSDT"
+    cex_symbol: "AAVE/USDT"
+    expected_decimals: 18
+
+  - slug: uniswap
+    name: Uniswap
+    category: dex
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984"
+    proxy_contracts: []
+    defillama_slug: "uniswap"
+    coingecko_id: "uniswap"
+    github_repo: "Uniswap/v4-core"
+    snapshot_space: "uniswapgovernance.eth"
+    tradoor_market: "binance-perp:UNIUSDT"
+    cex_symbol: "UNI/USDT"
+    expected_decimals: 18
+
+  - slug: lido
+    name: Lido
+    category: liquid_staking
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32"
+    proxy_contracts:
+      - label: "stETH Proxy"
+        chain_id: "eip155:1"
+        address: "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84"
+    defillama_slug: "lido"
+    coingecko_id: "lido-dao"
+    github_repo: "lidofinance/core"
+    snapshot_space: "lido-snapshot.eth"
+    tradoor_market: "binance-perp:LDOUSDT"
+    cex_symbol: "LDO/USDT"
+    expected_decimals: 18
+    is_lst_lrt: true
+
+  - slug: pendle
+    name: Pendle
+    category: yield
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x808507121B80c02388fAd14726482e061B8da827"
+    proxy_contracts: []
+    defillama_slug: "pendle"
+    coingecko_id: "pendle"
+    github_repo: "pendle-finance/pendle-core-v2-public"
+    snapshot_space: null
+    tradoor_market: "binance-perp:PENDLEUSDT"
+    cex_symbol: "PENDLE/USDT"
+    expected_decimals: 18
+    is_lst_lrt: true
+
+  - slug: arbitrum
+    name: Arbitrum
+    category: l2
+    tier: major_evm
+    chain_id: "eip155:42161"
+    token_address: "0x912CE59144191C1204E64559FE8253a0e49E6548"
+    proxy_contracts:
+      - label: "ARB Token Proxy"
+        chain_id: "eip155:42161"
+        address: "0x912CE59144191C1204E64559FE8253a0e49E6548"
+    defillama_slug: "arbitrum"
+    coingecko_id: "arbitrum"
+    github_repo: "OffchainLabs/nitro"
+    snapshot_space: "arbitrumfoundation.eth"
+    tradoor_market: "binance-perp:ARBUSDT"
+    cex_symbol: "ARB/USDT"
+    expected_decimals: 18
+
+  - slug: hyperliquid
+    name: Hyperliquid
+    category: perp_dex
+    tier: major_l1
+    chain_id: "hyperliquid:l1"
+    token_address: "native:HYPE"
+    proxy_contracts:
+      - label: "Arbitrum Bridge2"
+        chain_id: "eip155:42161"
+        address: "0x2Df1c51E09aECF9cacB7bc98cB1742757f163dF7"
+    defillama_slug: "hyperliquid"
+    coingecko_id: "hyperliquid"
+    github_repo: "hyperliquid-dex/hyperliquid-python-sdk"
+    snapshot_space: null
+    tradoor_market: "hyperliquid-perp:HYPEUSDC"
+    cex_symbol: "HYPE/USDC"
+    hyperliquid_coin: "HYPE"
+    expected_decimals: 8
+
+  # --- Solana Ecosystem incl. Token-2022 (4) ---
+  - slug: jupiter
+    name: Jupiter
+    category: dex_aggregator
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
+    proxy_contracts: []
+    defillama_slug: "jupiter"
+    coingecko_id: "jupiter-exchange-solana"
+    github_repo: "jup-ag/jupiter-quote-api-node"
+    snapshot_space: null
+    tradoor_market: "binance-perp:JUPUSDT"
+    cex_symbol: "JUP/USDT"
+    expected_decimals: 6
+
+  - slug: jito
+    name: Jito
+    category: liquid_staking
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL"
+    proxy_contracts: []
+    defillama_slug: "jito"
+    coingecko_id: "jito-governance-token"
+    github_repo: "jito-foundation/jito-solana"
+    snapshot_space: null
+    tradoor_market: "binance-perp:JTOUSDT"
+    cex_symbol: "JTO/USDT"
+    expected_decimals: 9
+    is_lst_lrt: true
+
+  - slug: kamino
+    name: Kamino Finance
+    category: lending
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS"
+    proxy_contracts: []
+    defillama_slug: "kamino"
+    coingecko_id: "kamino"
+    github_repo: "Kamino-Finance/klend"
+    snapshot_space: null
+    tradoor_market: "binance-perp:KMNOUSDT"
+    cex_symbol: "KMNO/USDT"
+    expected_decimals: 6
+
+  - slug: pyusd-solana
+    name: PayPal USD (Solana Token-2022 Benchmark)
+    category: stablecoin_token2022
+    tier: solana_token2022
+    chain_id: "solana:mainnet-beta"
+    token_address: "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo"
+    proxy_contracts: []
+    defillama_slug: "paypal-usd"
+    coingecko_id: "paypal-usd"
+    github_repo: null
+    snapshot_space: null
+    tradoor_market: "binance-spot:USDCUSDT"
+    cex_symbol: "PYUSD/USDT"
+    expected_decimals: 6
+
+  # --- Higher-Risk / Composable / Distressed Benchmarks (5) ---
+  - slug: ethena
+    name: Ethena
+    category: synthetic_dollar
+    tier: high_complexity
+    chain_id: "eip155:1"
+    token_address: "0x57e114B691Db790C35207b2e685D4A43181e6061"
+    proxy_contracts:
+      - label: "sUSDe Vault"
+        chain_id: "eip155:1"
+        address: "0x9D39A5DE30e57443BfF2A8307A4256c8797A3497"
+    defillama_slug: "ethena"
+    coingecko_id: "ethena"
+    github_repo: "ethena-labs/code4rena-contest"
+    snapshot_space: null
+    tradoor_market: "binance-perp:ENAUSDT"
+    cex_symbol: "ENA/USDT"
+    expected_decimals: 18
+
+  - slug: eigenlayer
+    name: EigenLayer
+    category: restaking
+    tier: high_complexity
+    chain_id: "eip155:1"
+    token_address: "0xec53bF9167f50cDEB3Ae105f56099aaaB9061F83"
+    proxy_contracts:
+      - label: "StrategyManager Proxy"
+        chain_id: "eip155:1"
+        address: "0x858646372CC42E1A627fcE94aa7A7033e7CF075A"
+    defillama_slug: "eigenlayer"
+    coingecko_id: "eigenlayer"
+    github_repo: "Layr-Labs/eigenlayer-contracts"
+    snapshot_space: null
+    tradoor_market: "binance-perp:EIGENUSDT"
+    cex_symbol: "EIGEN/USDT"
+    expected_decimals: 18
+    is_lst_lrt: true
+
+  - slug: curve
+    name: Curve DAO
+    category: dex
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xD533a949740bb3306d119CC777fa900bA034cd52"
+    proxy_contracts: []
+    defillama_slug: "curve-dex"
+    coingecko_id: "curve-dao-token"
+    github_repo: "curvefi/curve-contract"
+    snapshot_space: "curve.eth"
+    tradoor_market: "binance-perp:CRVUSDT"
+    cex_symbol: "CRV/USDT"
+    expected_decimals: 18
+
+  - slug: mantra-om
+    name: MANTRA (Distressed Liquidity Benchmark)
+    category: rwa_benchmark
+    tier: distressed_benchmark
+    chain_id: "eip155:1"
+    token_address: "0x3593D125a4f7849a1B059E64F4517A86Dd60c95d"
+    proxy_contracts: []
+    defillama_slug: "mantra"
+    coingecko_id: "mantra-dao"
+    github_repo: "MANTRA-Chain/mantrachain"
+    snapshot_space: null
+    tradoor_market: "binance-perp:OMUSDT"
+    cex_symbol: "OM/USDT"
+    expected_decimals: 18
+
+  - slug: usdc-ethereum
+    name: USD Coin (6-Decimal Upgradeable Proxy Benchmark)
+    category: stablecoin_proxy
+    tier: control_benchmark
+    chain_id: "eip155:1"
+    token_address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+    proxy_contracts:
+      - label: "USDC FiatTokenProxy"
+        chain_id: "eip155:1"
+        address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+    defillama_slug: "usd-coin"
+    coingecko_id: "usd-coin"
+    github_repo: "circlefin/stablecoin-evm"
+    snapshot_space: null
+    tradoor_market: "binance-spot:USDCUSDT"
+    cex_symbol: "USDC/USDT"
+    expected_decimals: 6

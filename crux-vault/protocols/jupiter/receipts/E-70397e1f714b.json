@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-70397e1f714b",
+  "canonical_asset": {
+    "protocol_slug": "jupiter",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AJUPUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:50:48Z",
+  "observed_at_utc": "2026-12-02T23:51:37.042829Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "d3e67e1a63c02df1fc41df61ee695380813dfba14e472bc84a71d606775a9ecf",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "396299.00",
+    "fees_30d_usd": "21789673.65",
+    "annualized_fees_usd": "261476083.80"
+  },
+  "metadata": {}
+}

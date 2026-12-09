@@ -1,0 +1,48 @@
+{
+  "receipt_id": "E-520e40833316",
+  "canonical_asset": {
+    "protocol_slug": "usdc-ethereum",
+    "chain_id": "eip155:1",
+    "token_address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3AUSDCUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "04ee058982c5a10279ef78d0ea8952ca9713e653628714faeb8197b7f2fde63b",
+  "source_id": "evm_jsonrpc:ethereum-rpc.publicnode.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26545848:0x645768d581dd",
+  "observed_at_utc": "2026-12-02T23:53:19.862798Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "1867dc3f3898d658b8d4590d92fdbab28eb8ec9e8995474303498bb94f15980c",
+  "replay_command": "cast storage --block 26545848 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26545848",
+    "is_upgradeable_proxy": "true",
+    "proxy_standard": "zeppelinos_legacy",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "6",
+    "eip1967_implementation": "0x43506849D7C04F9138D1A2050bbF3A0c054402dd",
+    "contract_name": "FiatTokenV2_2"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26545848,
+    "block_hash": "0x645768d581dd543f59279a146fd0e8c4c7ce7255ea1dbc6f418b8c772adfc4ab",
+    "target_address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "live_decimals": 6,
+    "proxy_standard": "zeppelinos_legacy",
+    "eip1967_implementation": "0x43506849D7C04F9138D1A2050bbF3A0c054402dd",
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "FiatTokenV2_2",
+    "safe_admin_multisig": null
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-b6ee7c4446c0",
+  "canonical_asset": {
+    "protocol_slug": "jupiter",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AJUPUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:JUPUSDT",
+  "block_or_bar_ts": "2026-12-09T03:37:20Z",
+  "observed_at_utc": "2026-12-09T03:37:21.332074Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "81db69022b618bdcd0f4b795ed66923f683640228f2257044e9cb7d180e40b6f",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.1948",
+    "cex_depth_plus_minus_2pct_usd": "188891.88",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "31.3",
+    "sell_impact_250k_bps": "807.3",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.9193"
+  },
+  "metadata": {}
+}

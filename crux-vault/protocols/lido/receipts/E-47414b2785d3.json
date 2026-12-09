@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-47414b2785d3",
+  "canonical_asset": {
+    "protocol_slug": "lido",
+    "chain_id": "eip155:1",
+    "token_address": "0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ALDOUSDT&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "1213bb6368bb40a9d2b885dcf937e2c356ca8790354d0ba7d1a006035388ca45",
+  "source_id": "github_commits:lidofinance/core",
+  "block_or_bar_ts": "2026-12-02T23:49:52Z",
+  "observed_at_utc": "2026-12-02T23:49:53.531081Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "09dbf95b239b5bfdeeacfff12948e6187e64bbcb7edc3e3c4e7b846d8d5362d4",
+  "replay_command": null,
+  "extracted_metrics": {
+    "commits_90d_total": "43",
+    "commits_90d_substantive": "23",
+    "unique_core_authors_90d": "4",
+    "commit_noise_pct": "46.5"
+  },
+  "metadata": {}
+}

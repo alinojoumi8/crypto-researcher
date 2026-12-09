@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-51a2922f2144",
+  "canonical_asset": {
+    "protocol_slug": "lido",
+    "chain_id": "eip155:1",
+    "token_address": "0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ALDOUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T03:37:13Z",
+  "observed_at_utc": "2026-12-09T03:37:14.881011Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "0de972af00e189197a434dcbde9484b303f66e304b3961cb0e1fba367ad16c6b",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "911689.00",
+    "fees_30d_usd": "38430951.97",
+    "annualized_fees_usd": "461171423.64"
+  },
+  "metadata": {}
+}

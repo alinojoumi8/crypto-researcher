@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-1db2da298e03",
+  "canonical_asset": {
+    "protocol_slug": "eigenlayer",
+    "chain_id": "eip155:1",
+    "token_address": "0xec53bF9167f50cDEB3Ae105f56099aaaB9061F83",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AEIGENUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:52:46Z",
+  "observed_at_utc": "2026-12-02T23:52:47.843718Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "190fbc5ee773ab835f6f2467e81b2ca36d30f6e2486247c195437ed60198d5ed",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "309.00",
+    "fees_30d_usd": "171085.97",
+    "annualized_fees_usd": "2053031.64"
+  },
+  "metadata": {}
+}

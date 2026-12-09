@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-19c79cc13bf8",
+  "canonical_asset": {
+    "protocol_slug": "pyusd-solana",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3AUSDCUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:PYUSDUSDT",
+  "block_or_bar_ts": "2026-12-03T00:57:11Z",
+  "observed_at_utc": "2026-12-03T00:57:11.949810Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "Binance depth returned HTTP 400 for PYUSDUSDT",
+  "raw_payload_sha256": "882fbec4a8b18dbba2b41cf9b2c93512b35d0a28c3a4961892d2419946857b9b",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

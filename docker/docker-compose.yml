@@ -1,0 +1,65 @@
+services:
+  data-proxy:
+    build:
+      context: ..
+      dockerfile: docker/sandbox.Dockerfile
+    entrypoint: ["uvicorn", "crux.proxy.app:app", "--host", "0.0.0.0", "--port", "8787"]
+    env_file:
+      - ../.env
+    networks:
+      - crux_egress
+      - crux_internal
+    ports:
+      - "127.0.0.1:8787:8787"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+  litellm-gateway:
+    image: ghcr.io/berriai/litellm:main-stable
+    command: ["--config", "/app/litellm_config.yaml", "--port", "4000"]
+    env_file:
+      - ../.env
+    volumes:
+      - ../litellm_config.yaml:/app/litellm_config.yaml:ro
+    networks:
+      - crux_egress
+      - crux_internal
+    ports:
+      - "127.0.0.1:4000:4000"
+    restart: unless-stopped
+
+  sandbox:
+    build:
+      context: ..
+      dockerfile: docker/sandbox.Dockerfile
+    # Physically isolated from internet — only reaches data-proxy via crux_internal
+    networks:
+      - crux_internal
+    environment:
+      - CRUX_PROXY_URL=http://data-proxy:8787
+      - CRUX_VAULT_DIR=/vault
+      - CRUX_OUT_DIR=/out
+    volumes:
+      - ../crux-vault:/vault:ro
+      - sandbox_out:/out
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    profiles:
+      - run
+
+networks:
+  crux_egress:
+    driver: bridge
+  crux_internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  sandbox_out:

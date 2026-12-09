@@ -1,0 +1,48 @@
+{
+  "receipt_id": "E-50be2ebe3738",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "04ee058982c5a10279ef78d0ea8952ca9713e653628714faeb8197b7f2fde63b",
+  "source_id": "evm_jsonrpc:ethereum-rpc.publicnode.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26545829:0x1f06a6ad6c57",
+  "observed_at_utc": "2026-12-02T23:49:34.110359Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "cbe6697fa9417ed8a7a9c89641a0ff4acf1846be95997161a0fd319eabecb402",
+  "replay_command": "cast storage --block 26545829 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26545829",
+    "is_upgradeable_proxy": "true",
+    "proxy_standard": "eip1967",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "eip1967_implementation": "0x4295Fe69b3e978Eb511e4558B4407AD871612fCb",
+    "contract_name": "PoolInstance"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26545829,
+    "block_hash": "0x1f06a6ad6c57bae21734d2815117497bdeeed20856ee694a25dc84ee12ff52a0",
+    "target_address": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "live_decimals": 18,
+    "proxy_standard": "eip1967",
+    "eip1967_implementation": "0x4295Fe69b3e978Eb511e4558B4407AD871612fCb",
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "PoolInstance",
+    "safe_admin_multisig": null
+  }
+}

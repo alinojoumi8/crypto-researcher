@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "src/crux/**"
+      instructions: |
+        Enforce Crux v2 security & epistemic invariants:
+        1. All monetary, TVL, fee, slippage, and probability math MUST use decimal.Decimal (never float).
+        2. Every output writer (FastPath wiki patches, dossiers, alerts, court verdicts) MUST fail closed through Universal Gate D2.
+        3. Never allow private keys, wallet-signing SDKs, or write-RPC calls inside the research runtime.
+        4. Never permit historical back-replay in the Shadow Ratchet (Gate V5.1: observations must strictly post-date candidate creation).
+        5. Keep external HTTP calls routed through SSRF-hardened clients with follow_redirects=False.
+    - path: "tests/**"
+      instructions: |
+        Never accept mocked fixtures as proof of external API or on-chain integration (Gate V7.2).
+        Verify prompt-injection payloads in tests/security/ remain strict and unweakened.
+chat:
+  auto_reply: true

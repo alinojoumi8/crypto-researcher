@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-94cb3372ea95",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:AAVEUSDT",
+  "block_or_bar_ts": "2026-12-09T03:37:14Z",
+  "observed_at_utc": "2026-12-09T03:37:15.035814Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "41480b8642c740abb7d6e5432dffe168bfd49affafe5a20660bfc6254e5697ca",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "87.7050",
+    "cex_depth_plus_minus_2pct_usd": "461240.41",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "8.7",
+    "sell_impact_250k_bps": "58.9",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.9941"
+  },
+  "metadata": {}
+}

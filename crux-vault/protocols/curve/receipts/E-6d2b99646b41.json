@@ -1,0 +1,47 @@
+{
+  "receipt_id": "E-6d2b99646b41",
+  "canonical_asset": {
+    "protocol_slug": "curve",
+    "chain_id": "eip155:1",
+    "token_address": "0xD533a949740bb3306d119CC777fa900bA034cd52",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ACRVUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "04ee058982c5a10279ef78d0ea8952ca9713e653628714faeb8197b7f2fde63b",
+  "source_id": "evm_jsonrpc:ethereum-rpc.publicnode.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26545847:0x6abdc22a61c5",
+  "observed_at_utc": "2026-12-02T23:53:01.022694Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "cd366a95133b11c7e2aeb2bee5337fd77fc46d14852d4f1fb984952c0c23a33d",
+  "replay_command": "cast storage --block 26545847 0xD533a949740bb3306d119CC777fa900bA034cd52 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26545847",
+    "is_upgradeable_proxy": "false",
+    "proxy_standard": "none",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "contract_name": "Vyper_contract"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26545847,
+    "block_hash": "0x6abdc22a61c570476ba1d684bf982baf32380b87761b2d2cad0c6209240557ce",
+    "target_address": "0xD533a949740bb3306d119CC777fa900bA034cd52",
+    "live_decimals": 18,
+    "proxy_standard": "none",
+    "eip1967_implementation": null,
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "Vyper_contract",
+    "safe_admin_multisig": null
+  }
+}

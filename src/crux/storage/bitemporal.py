@@ -1,0 +1,349 @@
+"""SQLite WAL bi-temporal claims store, event log, and alert-budget ledger (CRUX-10, Gates V1.2, V6.4)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from ..schemas.claims import BiTemporalClaim
+from ..schemas.receipts import EvidenceReceipt
+
+
+@dataclass(frozen=True)
+class WatchdogTelemetry:
+    total_events: int
+    filtered_zero_llm: int
+    emitted_alerts: int
+    marked_false_positive: int
+    zero_llm_filter_pct: float
+    false_positive_pct: float
+
+
+class BiTemporalStore:
+    """Manages bi-temporal claims (valid_from/valid_to/ingested_at), event telemetry, and alert caps."""
+
+    def __init__(self, db_path: Path | str = Path(".crux-runtime/crux.db")) -> None:
+        self.path = Path(db_path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA foreign_keys=ON;")
+        return conn
+
+    def _init_schema(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS evidence_receipts (
+                    receipt_id TEXT PRIMARY KEY,
+                    protocol_slug TEXT NOT NULL,
+                    chain_id TEXT NOT NULL,
+                    token_address TEXT NOT NULL,
+                    verifier_name TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    observed_at_utc TEXT NOT NULL,
+                    raw_payload_sha256 TEXT NOT NULL,
+                    metrics_json TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS bitemporal_claims (
+                    claim_id TEXT PRIMARY KEY,
+                    protocol_slug TEXT NOT NULL,
+                    claim_key TEXT NOT NULL,
+                    claim_value TEXT NOT NULL,
+                    receipt_ids_json TEXT NOT NULL,
+                    valid_from_utc TEXT NOT NULL,
+                    valid_to_utc TEXT,
+                    ingested_at_utc TEXT NOT NULL,
+                    superseded_by TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_claims_active
+                    ON bitemporal_claims(protocol_slug, claim_key, valid_to_utc);
+
+                CREATE TABLE IF NOT EXISTS event_log (
+                    event_id TEXT PRIMARY KEY,
+                    protocol_slug TEXT NOT NULL,
+                    domain TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    materiality_z REAL NOT NULL,
+                    disposition TEXT NOT NULL,
+                    suppression_reason TEXT,
+                    receipt_id TEXT,
+                    observed_at_utc TEXT NOT NULL,
+                    payload_json TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_events_time
+                    ON event_log(protocol_slug, domain, observed_at_utc);
+
+                CREATE TABLE IF NOT EXISTS alert_log (
+                    alert_id TEXT PRIMARY KEY,
+                    protocol_slug TEXT NOT NULL,
+                    domain TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    brief_text TEXT NOT NULL,
+                    receipt_ids_json TEXT NOT NULL,
+                    emitted_at_utc TEXT NOT NULL,
+                    false_positive INTEGER NOT NULL DEFAULT 0
+                );
+                """
+            )
+
+    def upsert_receipt(self, rcpt: EvidenceReceipt) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO evidence_receipts
+                (receipt_id, protocol_slug, chain_id, token_address, verifier_name, status, observed_at_utc, raw_payload_sha256, metrics_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rcpt.receipt_id,
+                    rcpt.canonical_asset.protocol_slug,
+                    rcpt.canonical_asset.chain_id,
+                    rcpt.canonical_asset.token_address,
+                    rcpt.verifier_name,
+                    rcpt.status.value,
+                    rcpt.observed_at_utc.isoformat(),
+                    rcpt.raw_payload_sha256,
+                    json.dumps(rcpt.extracted_metrics, sort_keys=True),
+                ),
+            )
+
+    def get_active_claim(self, protocol_slug: str, claim_key: str) -> BiTemporalClaim | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM bitemporal_claims
+                WHERE protocol_slug = ? AND claim_key = ? AND valid_to_utc IS NULL
+                ORDER BY ingested_at_utc DESC LIMIT 1
+                """,
+                (protocol_slug, claim_key),
+            ).fetchone()
+        if row is None:
+            return None
+        return self._row_to_claim(row)
+
+    def list_active_claims(self, protocol_slug: str) -> list[BiTemporalClaim]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM bitemporal_claims
+                WHERE protocol_slug = ? AND valid_to_utc IS NULL
+                ORDER BY claim_key ASC
+                """,
+                (protocol_slug,),
+            ).fetchall()
+        return [self._row_to_claim(r) for r in rows]
+
+    def list_claim_history(self, protocol_slug: str, claim_key: str) -> list[BiTemporalClaim]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM bitemporal_claims
+                WHERE protocol_slug = ? AND claim_key = ?
+                ORDER BY valid_from_utc ASC
+                """,
+                (protocol_slug, claim_key),
+            ).fetchall()
+        return [self._row_to_claim(r) for r in rows]
+
+    def record_claim(self, claim: BiTemporalClaim) -> BiTemporalClaim | None:
+        """Insert a new active claim, automatically closing (`valid_to_utc`) any superseded prior claim."""
+        prior = self.get_active_claim(claim.protocol_slug, claim.claim_key)
+        with self._connect() as conn:
+            if prior is not None:
+                if prior.claim_value == claim.claim_value:
+                    return prior
+                conn.execute(
+                    """
+                    UPDATE bitemporal_claims
+                    SET valid_to_utc = ?, superseded_by = ?
+                    WHERE claim_id = ?
+                    """,
+                    (claim.valid_from_utc.isoformat(), claim.claim_id, prior.claim_id),
+                )
+            conn.execute(
+                """
+                INSERT INTO bitemporal_claims
+                (claim_id, protocol_slug, claim_key, claim_value, receipt_ids_json, valid_from_utc, valid_to_utc, ingested_at_utc, superseded_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    claim.claim_id,
+                    claim.protocol_slug,
+                    claim.claim_key,
+                    claim.claim_value,
+                    json.dumps(claim.receipt_ids),
+                    claim.valid_from_utc.isoformat(),
+                    claim.valid_to_utc.isoformat() if claim.valid_to_utc else None,
+                    claim.ingested_at_utc.isoformat(),
+                    claim.superseded_by,
+                ),
+            )
+        return prior
+
+    def log_event(
+        self,
+        *,
+        event_id: str,
+        protocol_slug: str,
+        domain: str,
+        severity: str,
+        materiality_z: float,
+        disposition: str,
+        suppression_reason: str | None,
+        receipt_id: str | None,
+        observed_at_utc: datetime,
+        payload: dict,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO event_log
+                (event_id, protocol_slug, domain, severity, materiality_z, disposition, suppression_reason, receipt_id, observed_at_utc, payload_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_id,
+                    protocol_slug,
+                    domain,
+                    severity,
+                    materiality_z,
+                    disposition,
+                    suppression_reason,
+                    receipt_id,
+                    observed_at_utc.isoformat(),
+                    json.dumps(payload, sort_keys=True, default=str),
+                ),
+            )
+
+    def count_recent_alerts(self, *, hours: int = 24, now: datetime | None = None) -> int:
+        ref = now or datetime.now(timezone.utc)
+        cutoff = (ref - timedelta(hours=hours)).isoformat()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM alert_log WHERE emitted_at_utc >= ?",
+                (cutoff,),
+            ).fetchone()
+        return int(row["cnt"]) if row else 0
+
+    def record_alert(
+        self,
+        *,
+        alert_id: str,
+        protocol_slug: str,
+        domain: str,
+        channel: str,
+        brief_text: str,
+        receipt_ids: list[str],
+        emitted_at_utc: datetime | None = None,
+    ) -> None:
+        ts = (emitted_at_utc or datetime.now(timezone.utc)).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO alert_log
+                (alert_id, protocol_slug, domain, channel, brief_text, receipt_ids_json, emitted_at_utc, false_positive)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                """,
+                (alert_id, protocol_slug, domain, channel, brief_text, json.dumps(receipt_ids), ts),
+            )
+
+    def mark_alert_false_positive(self, alert_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE alert_log SET false_positive = 1 WHERE alert_id = ?", (alert_id,))
+
+    def get_telemetry(self) -> WatchdogTelemetry:
+        with self._connect() as conn:
+            tot_ev = int(conn.execute("SELECT COUNT(*) FROM event_log").fetchone()[0])
+            filt_ev = int(conn.execute("SELECT COUNT(*) FROM event_log WHERE disposition = 'SUPPRESSED'").fetchone()[0])
+            emitted = int(conn.execute("SELECT COUNT(*) FROM alert_log").fetchone()[0])
+            fp = int(conn.execute("SELECT COUNT(*) FROM alert_log WHERE false_positive = 1").fetchone()[0])
+        filt_pct = (filt_ev / tot_ev * 100.0) if tot_ev > 0 else 0.0
+        fp_pct = (fp / emitted * 100.0) if emitted > 0 else 0.0
+        return WatchdogTelemetry(
+            total_events=tot_ev,
+            filtered_zero_llm=filt_ev,
+            emitted_alerts=emitted,
+            marked_false_positive=fp,
+            zero_llm_filter_pct=round(filt_pct, 2),
+            false_positive_pct=round(fp_pct, 2),
+        )
+
+    def list_recent_activity(self, limit: int = 25) -> list[dict[str, object]]:
+        """Return newest Tier-0 watchdog events and emitted Delta Brief alerts for live console display."""
+        with self._connect() as conn:
+            ev_rows = conn.execute(
+                """
+                SELECT event_id, protocol_slug, domain, severity, materiality_z,
+                       disposition, suppression_reason, receipt_id, observed_at_utc
+                FROM event_log
+                ORDER BY observed_at_utc DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            al_rows = conn.execute(
+                """
+                SELECT alert_id, protocol_slug, domain, channel, brief_text, emitted_at_utc
+                FROM alert_log
+                ORDER BY emitted_at_utc DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+
+        feed: list[dict[str, object]] = []
+        for r in ev_rows:
+            feed.append(
+                {
+                    "kind": "event",
+                    "id": r["event_id"],
+                    "protocol_slug": r["protocol_slug"],
+                    "domain": r["domain"],
+                    "severity": r["severity"],
+                    "materiality_z": float(r["materiality_z"]),
+                    "disposition": r["disposition"],
+                    "detail": r["suppression_reason"] or f"z={float(r['materiality_z']):.2f}",
+                    "receipt_id": r["receipt_id"],
+                    "timestamp_utc": r["observed_at_utc"],
+                }
+            )
+        for r in al_rows:
+            feed.append(
+                {
+                    "kind": "alert",
+                    "id": r["alert_id"],
+                    "protocol_slug": r["protocol_slug"],
+                    "domain": r["domain"],
+                    "severity": "ALERT",
+                    "materiality_z": 0.0,
+                    "disposition": f"ALERT:{r['channel']}",
+                    "detail": str(r["brief_text"])[:140],
+                    "receipt_id": None,
+                    "timestamp_utc": r["emitted_at_utc"],
+                }
+            )
+        feed.sort(key=lambda item: str(item["timestamp_utc"]), reverse=True)
+        return feed[:limit]
+
+    @staticmethod
+    def _row_to_claim(row: sqlite3.Row) -> BiTemporalClaim:
+        return BiTemporalClaim(
+            claim_id=row["claim_id"],
+            protocol_slug=row["protocol_slug"],
+            claim_key=row["claim_key"],
+            claim_value=row["claim_value"],
+            receipt_ids=json.loads(row["receipt_ids_json"]),
+            valid_from_utc=datetime.fromisoformat(row["valid_from_utc"]),
+            valid_to_utc=datetime.fromisoformat(row["valid_to_utc"]) if row["valid_to_utc"] else None,
+            ingested_at_utc=datetime.fromisoformat(row["ingested_at_utc"]),
+            superseded_by=row["superseded_by"],
+        )

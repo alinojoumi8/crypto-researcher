@@ -1,0 +1,47 @@
+{
+  "receipt_id": "E-5b3e1a05c722",
+  "canonical_asset": {
+    "protocol_slug": "ethena",
+    "chain_id": "eip155:1",
+    "token_address": "0x57e114B691Db790C35207b2e685D4A43181e6061",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AENAUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "04ee058982c5a10279ef78d0ea8952ca9713e653628714faeb8197b7f2fde63b",
+  "source_id": "evm_jsonrpc:ethereum-rpc.publicnode.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26545844:0x70cee896c78e",
+  "observed_at_utc": "2026-12-02T23:52:33.227672Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "f57431371d527d166f0b3b27bf7ac3ba2d291965959c564984e66fe7c800c57e",
+  "replay_command": "cast storage --block 26545844 0x9D39A5DE30e57443BfF2A8307A4256c8797A3497 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26545844",
+    "is_upgradeable_proxy": "false",
+    "proxy_standard": "none",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "contract_name": "StakedUSDeV2"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26545844,
+    "block_hash": "0x70cee896c78ee6d59c95173ee48a65c37903890415cbd12be719ce3583bfc86d",
+    "target_address": "0x9D39A5DE30e57443BfF2A8307A4256c8797A3497",
+    "live_decimals": 18,
+    "proxy_standard": "none",
+    "eip1967_implementation": null,
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "exact_match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "StakedUSDeV2",
+    "safe_admin_multisig": null
+  }
+}

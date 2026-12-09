@@ -1,0 +1,49 @@
+{
+  "receipt_id": "E-4d08af3d8e08",
+  "canonical_asset": {
+    "protocol_slug": "arbitrum",
+    "chain_id": "eip155:42161",
+    "token_address": "0x912CE59144191C1204E64559FE8253a0e49E6548",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AARBUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "04ee058982c5a10279ef78d0ea8952ca9713e653628714faeb8197b7f2fde63b",
+  "source_id": "evm_jsonrpc:arbitrum-one-rpc.publicnode.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "531610242:0x63591e9e5cc9",
+  "observed_at_utc": "2026-12-09T03:37:17.695023Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "b954376b84295834ca1f88a65bc945e8efc80288bf7efe2a00fbeceacc8079eb",
+  "replay_command": "cast storage --block 531610242 0x912CE59144191C1204E64559FE8253a0e49E6548 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "531610242",
+    "is_upgradeable_proxy": "true",
+    "proxy_standard": "eip1967",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "eip1967_implementation": "0xd47D14a315394ddf063174f2286Ab4Eb7C507fa0",
+    "eip1967_admin": "0xdb216562328215E010F819B5aBe947bad4ca961e",
+    "contract_name": "L2ArbitrumToken"
+  },
+  "metadata": {
+    "chain_id": "eip155:42161",
+    "block_number": 531610242,
+    "block_hash": "0x63591e9e5cc924ca2364c422181f6b45391c99e4761e8f988497444d123de64b",
+    "target_address": "0x912CE59144191C1204E64559FE8253a0e49E6548",
+    "live_decimals": 18,
+    "proxy_standard": "eip1967",
+    "eip1967_implementation": "0xd47D14a315394ddf063174f2286Ab4Eb7C507fa0",
+    "eip1967_admin": "0xdb216562328215E010F819B5aBe947bad4ca961e",
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "exact_match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "L2ArbitrumToken",
+    "safe_admin_multisig": null
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-ff51ebd6c021",
+  "canonical_asset": {
+    "protocol_slug": "hyperliquid",
+    "chain_id": "hyperliquid:l1",
+    "token_address": "native:HYPE",
+    "decimals": 8,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=hyperliquid-perp%3AHYPEUSDC&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "304a60c46bb07bc66e0d69421b8e314bf3c101cb38ae0127e009427863d14463",
+  "source_id": "github_commits:hyperliquid-dex/hyperliquid-python-sdk",
+  "block_or_bar_ts": "2026-12-02T23:08:49Z",
+  "observed_at_utc": "2026-12-02T23:08:49.575475Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "2e265372c2f861c21352cd7ed5fcc7132a923160a50d07e52d21971c4e30da3f",
+  "replay_command": null,
+  "extracted_metrics": {
+    "commits_90d_total": "1",
+    "commits_90d_substantive": "1",
+    "unique_core_authors_90d": "1",
+    "commit_noise_pct": "0.0"
+  },
+  "metadata": {}
+}

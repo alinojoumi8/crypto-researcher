@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-f593fd414289",
+  "canonical_asset": {
+    "protocol_slug": "pendle",
+    "chain_id": "eip155:1",
+    "token_address": "0x808507121B80c02388fAd14726482e061B8da827",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3APENDLEUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:50:03Z",
+  "observed_at_utc": "2026-12-02T23:50:16.831362Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "54c46aca2f66d5edab60cd301b7064e876be00801fc7c6c3759b23f2670b59e3",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "11046.00",
+    "fees_30d_usd": "550548.00",
+    "annualized_fees_usd": "6606576.00"
+  },
+  "metadata": {}
+}

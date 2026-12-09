@@ -1,0 +1,38 @@
+{
+  "receipt_id": "E-d8c962d2008c",
+  "canonical_asset": {
+    "protocol_slug": "jupiter",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AJUPUSDT&tf=4h"
+  },
+  "verifier_name": "solana_mint_authority_audit.py",
+  "script_sha256": "461b88988e24c898a5ea5a771a09e2cceedf2915ee8b9048ceb84428e7dcde69",
+  "source_id": "solana_jsonrpc:mainnet.helius-rpc.com",
+  "block_or_bar_ts": "slot:479247210",
+  "observed_at_utc": "2026-12-09T03:37:18.512560Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "19c2bae7535a4893c219e2b7282456d556a8efb1dd131b66429534f633ceb127",
+  "replay_command": null,
+  "extracted_metrics": {
+    "solana_slot": "479247210",
+    "is_token_2022": "false",
+    "mint_authority_active": "false",
+    "freeze_authority_active": "false",
+    "extension_count": "0",
+    "live_decimals": "6"
+  },
+  "metadata": {
+    "slot": "479247210",
+    "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "owner_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "is_token_2022": false,
+    "decimals": 6,
+    "mint_authority": null,
+    "freeze_authority": null,
+    "extensions": []
+  }
+}

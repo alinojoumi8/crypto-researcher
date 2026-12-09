@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-5d021dc0b026",
+  "canonical_asset": {
+    "protocol_slug": "curve",
+    "chain_id": "eip155:1",
+    "token_address": "0xD533a949740bb3306d119CC777fa900bA034cd52",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ACRVUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:53:01Z",
+  "observed_at_utc": "2026-12-02T23:53:04.168630Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "316ef2049494ef4cee81186f14959374697b1273f0a45008a8249c5c6a3cb430",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "64800.00",
+    "fees_30d_usd": "4136837.00",
+    "annualized_fees_usd": "49642044.00"
+  },
+  "metadata": {}
+}

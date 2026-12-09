@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-aabe8923604b",
+  "canonical_asset": {
+    "protocol_slug": "lido",
+    "chain_id": "eip155:1",
+    "token_address": "0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ALDOUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T03:37:13Z",
+  "observed_at_utc": "2026-12-09T03:37:14.028644Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "227597cf94a097bf090768de226195135a20ecda2aae467870bf3e01dee44d7a",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "13655218654.00",
+    "net_deduplicated_tvl_usd": "13652600502.00",
+    "excluded_double_or_borrowed_tvl_usd": "2618152.00",
+    "excluded_tvl_pct": "0.0"
+  },
+  "metadata": {}
+}

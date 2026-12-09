@@ -1,0 +1,47 @@
+{
+  "receipt_id": "E-80694d050311",
+  "canonical_asset": {
+    "protocol_slug": "pyusd-solana",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3AUSDCUSDT&tf=4h"
+  },
+  "verifier_name": "solana_mint_authority_audit.py",
+  "script_sha256": "461b88988e24c898a5ea5a771a09e2cceedf2915ee8b9048ceb84428e7dcde69",
+  "source_id": "solana_jsonrpc:mainnet.helius-rpc.com",
+  "block_or_bar_ts": "slot:476777922",
+  "observed_at_utc": "2026-12-03T00:57:10.485307Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "a9899dc384650b89b0865498d3b27c5dd4f85af957fe5ab5f946eb88b0e5427d",
+  "replay_command": null,
+  "extracted_metrics": {
+    "solana_slot": "476777922",
+    "is_token_2022": "true",
+    "mint_authority_active": "true",
+    "freeze_authority_active": "true",
+    "extension_count": "8",
+    "live_decimals": "6"
+  },
+  "metadata": {
+    "slot": "476777922",
+    "mint": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+    "owner_program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "is_token_2022": true,
+    "decimals": 6,
+    "mint_authority": "DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX",
+    "freeze_authority": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk",
+    "extensions": [
+      "mintCloseAuthority",
+      "permanentDelegate",
+      "transferFeeConfig",
+      "confidentialTransferMint",
+      "confidentialTransferFeeConfig",
+      "transferHook",
+      "metadataPointer",
+      "tokenMetadata"
+    ]
+  }
+}

@@ -1,0 +1,77 @@
+"""Unconditional Brier Score, Brier Skill Score (BSS), 10-bin ECE, and Kish N_eff (Gate V4.3)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+
+@dataclass(frozen=True)
+class ResolvedForecast:
+    contract_id: str
+    pred_id: str
+    protocol_slug: str
+    p_model: Decimal
+    p_baseline: Decimal
+    outcome: int  # Strictly 0 or 1 — zero INVALIDATED_EARLY exclusion loophole
+
+
+@dataclass(frozen=True)
+class CalibrationReport:
+    n_total: int
+    kish_n_eff: Decimal
+    brier_model: Decimal
+    brier_baseline: Decimal
+    brier_skill_score: Decimal
+    ece_10bin: Decimal
+
+
+def compute_calibration_report(forecasts: list[ResolvedForecast]) -> CalibrationReport:
+    """Compute exact Brier, BSS vs baseline, 10-bin ECE, and cluster-adjusted Kish N_eff."""
+    if not forecasts:
+        return CalibrationReport(
+            n_total=0,
+            kish_n_eff=Decimal("0"),
+            brier_model=Decimal("0"),
+            brier_baseline=Decimal("0"),
+            brier_skill_score=Decimal("0"),
+            ece_10bin=Decimal("0"),
+        )
+
+    n = Decimal(len(forecasts))
+    brier_m = sum((f.p_model - Decimal(f.outcome)) ** 2 for f in forecasts) / n
+    brier_b = sum((f.p_baseline - Decimal(f.outcome)) ** 2 for f in forecasts) / n
+    bss = Decimal("1") - (brier_m / brier_b) if brier_b > 0 else Decimal("0")
+
+    # 10-bin Expected Calibration Error (ECE)
+    ece = Decimal("0")
+    for b in range(10):
+        lo = Decimal(b) / Decimal("10")
+        hi = Decimal(b + 1) / Decimal("10")
+        bucket = [
+            f for f in forecasts
+            if (lo <= f.p_model < hi) or (b == 9 and f.p_model == Decimal("1"))
+        ]
+        if not bucket:
+            continue
+        bn = Decimal(len(bucket))
+        avg_conf = sum(f.p_model for f in bucket) / bn
+        avg_acc = sum(Decimal(f.outcome) for f in bucket) / bn
+        ece += (bn / n) * abs(avg_conf - avg_acc)
+
+    # Cluster-adjusted Kish effective sample size across protocols (prevents correlated token inflation)
+    counts_by_proto: dict[str, int] = {}
+    for f in forecasts:
+        counts_by_proto[f.protocol_slug] = counts_by_proto.get(f.protocol_slug, 0) + 1
+    sum_w = sum(Decimal(c) for c in counts_by_proto.values())
+    sum_w2 = sum(Decimal(c) ** 2 for c in counts_by_proto.values())
+    kish = (sum_w ** 2) / sum_w2 if sum_w2 > 0 else Decimal("0")
+
+    return CalibrationReport(
+        n_total=len(forecasts),
+        kish_n_eff=kish.quantize(Decimal("0.01")),
+        brier_model=brier_m.quantize(Decimal("0.0001")),
+        brier_baseline=brier_b.quantize(Decimal("0.0001")),
+        brier_skill_score=bss.quantize(Decimal("0.0001")),
+        ece_10bin=ece.quantize(Decimal("0.0001")),
+    )

@@ -1,0 +1,754 @@
+"""FastAPI Backend serving the Crux v2 Dark-Glass Intelligence Cockpit (127.0.0.1 local-only)."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from collections import deque
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from ..agents.crux_court import run_crux_court
+from ..cli import _run_audit_async
+from ..daemon.filter_pipeline import MaterialityFilterPipeline
+from ..daemon.watchers import run_watch_cycle
+from ..gates.citation_linter import lint_markdown_output
+from ..ledger.resolver import resolve_open_predictions
+from ..ledger.scoring import ResolvedForecast, compute_calibration_report
+from ..ledger.store import HashChainLedger, LedgerTamperError
+from ..llm import load_local_env
+from ..ratchet.baselines import (
+    fetch_deribit_implied_prob,
+    fetch_kalshi_baseline,
+    fetch_polymarket_baseline,
+)
+from ..ratchet.contagion_graph import ContagionGraph
+from ..ratchet.shadow_runner import ShadowRatchetStore, draft_meta_postmortem_pr
+from ..ratchet.simulator import run_mechanism_stress_simulation
+from ..registry import ProtocolEntry, append_protocol_to_registry, load_registry
+from ..schemas.identity import build_tradoor_deep_link
+from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
+from ..security.prior_masker import mask_user_query
+from ..storage.bitemporal import BiTemporalStore
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+class AddProtocolRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slug: str = Field(..., min_length=2, max_length=64, pattern=r"^[a-z0-9-]+$")
+    name: str = Field(..., min_length=1, max_length=80)
+    category: str = Field(default="defi", min_length=2, max_length=40)
+    tier: str = Field(default="custom", min_length=2, max_length=40)
+    chain_id: str = Field(..., min_length=3, max_length=40)
+    token_address: str = Field(..., min_length=4, max_length=128)
+    defillama_slug: str | None = None
+    github_repo: str | None = None
+    snapshot_space: str | None = None
+    cex_symbol: str | None = None
+    tradoor_market: str | None = None
+    hyperliquid_coin: str | None = None
+    expected_decimals: int | None = Field(default=None, ge=0, le=36)
+    run_audit: bool = False
+
+
+class WatchdogToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    interval_sec: int = Field(default=300, ge=30, le=86400)
+    slugs: list[str] | None = None
+
+
+class RatchetProposeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=500)
+
+
+class WatchdogLoopController:
+    """In-process 24/7 Tier-0 watchdog loop manager with live activity ring buffer."""
+
+    def __init__(self, *, vault_dir: Path, db_path: Path) -> None:
+        self.vault_dir = vault_dir
+        self.db_path = db_path
+        self.running: bool = False
+        self.interval_sec: int = 300
+        self.slugs: list[str] | None = None
+        self.cycles_completed: int = 0
+        self.last_run_utc: str | None = None
+        self.last_error: str | None = None
+        self.last_summary: dict[str, int] = {
+            "protocols": 0,
+            "seeded_claims": 0,
+            "events_generated": 0,
+            "admitted": 0,
+        }
+        self._task: asyncio.Task[None] | None = None
+        self._cycle_feed: deque[dict[str, Any]] = deque(maxlen=25)
+
+    def record_cycle(self, summary: dict[str, int], *, source: str, slugs: list[str] | None = None) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        self.cycles_completed += 1
+        self.last_run_utc = now_iso
+        self.last_error = None
+        self.last_summary = dict(summary)
+        scope = ",".join(slugs) if slugs else f"all({summary.get('protocols', 0)})"
+        self._cycle_feed.appendleft(
+            {
+                "kind": "cycle",
+                "id": f"cycle-{self.cycles_completed}",
+                "protocol_slug": scope,
+                "domain": source,
+                "severity": "INFO",
+                "materiality_z": 0.0,
+                "disposition": "WATCH_SWEEP",
+                "detail": (
+                    f"protocols={summary.get('protocols', 0)} · seeded={summary.get('seeded_claims', 0)} · "
+                    f"events={summary.get('events_generated', 0)} · admitted={summary.get('admitted', 0)}"
+                ),
+                "receipt_id": None,
+                "timestamp_utc": now_iso,
+            }
+        )
+
+    async def _loop(self) -> None:
+        try:
+            while self.running:
+                try:
+                    store = BiTemporalStore(self.db_path)
+                    pipe = MaterialityFilterPipeline(store)
+                    outcomes = await run_watch_cycle(
+                        store=store,
+                        pipeline=pipe,
+                        vault_dir=self.vault_dir,
+                        slugs=self.slugs,
+                    )
+                    summary = {
+                        "protocols": len(outcomes),
+                        "seeded_claims": sum(o.seeded_claims for o in outcomes),
+                        "events_generated": sum(o.events_generated for o in outcomes),
+                        "admitted": sum(len(o.admitted_events) for o in outcomes),
+                    }
+                    self.record_cycle(summary, source="daemon_loop", slugs=self.slugs)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    self.last_error = str(exc)
+                    self._cycle_feed.appendleft(
+                        {
+                            "kind": "error",
+                            "id": f"err-{self.cycles_completed + 1}",
+                            "protocol_slug": "daemon",
+                            "domain": "daemon_loop",
+                            "severity": "WARN",
+                            "materiality_z": 0.0,
+                            "disposition": "ERROR",
+                            "detail": str(exc)[:140],
+                            "receipt_id": None,
+                            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        }
+                    )
+                await asyncio.sleep(self.interval_sec)
+        except asyncio.CancelledError:
+            return
+
+    async def start(self, *, interval_sec: int = 300, slugs: list[str] | None = None) -> None:
+        self.interval_sec = interval_sec
+        self.slugs = slugs
+        if self.running and self._task and not self._task.done():
+            await self.stop()
+        self.running = True
+        self.last_error = None
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        self.running = False
+        if self._task and not self._task.done():
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        self._task = None
+
+    def snapshot(self, store: BiTemporalStore, *, limit: int = 20) -> dict[str, Any]:
+        db_items = store.list_recent_activity(limit=limit)
+        merged = list(self._cycle_feed) + db_items
+        merged.sort(key=lambda x: str(x.get("timestamp_utc", "")), reverse=True)
+        return {
+            "running": self.running,
+            "interval_sec": self.interval_sec,
+            "slugs": self.slugs,
+            "cycles_completed": self.cycles_completed,
+            "last_run_utc": self.last_run_utc,
+            "last_error": self.last_error,
+            "last_summary": self.last_summary,
+            "activity": merged[:limit],
+        }
+
+
+_GEN_TS_RE = re.compile(r"\*\*Generated \(UTC\):\*\*\s*([0-9T:\-\.+Z]+)")
+
+
+def _dossier_eval_timestamp(markdown: str) -> datetime | None:
+    """Extract dossier generation UTC timestamp for archival Gate D2 provenance verification."""
+    m = _GEN_TS_RE.search(markdown)
+    if not m:
+        return None
+    raw = m.group(1).strip().replace("Z", "+00:00")
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _load_protocol_receipts(vault_dir: Path, slug: str) -> list[EvidenceReceipt]:
+    rcpt_dir = vault_dir / "protocols" / slug / "receipts"
+    if not rcpt_dir.exists():
+        return []
+    out: list[EvidenceReceipt] = []
+    for p in sorted(rcpt_dir.glob("E-*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            out.append(EvidenceReceipt.model_validate_json(p.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+    return out
+
+
+def _latest_metric(receipts: list[EvidenceReceipt], key: str) -> str | None:
+    for r in receipts:
+        if r.status == EvidenceStatus.VERIFIED and key in r.extracted_metrics:
+            return r.extracted_metrics[key]
+    return None
+
+
+def create_dashboard_app(
+    *,
+    vault_dir: Path = Path("crux-vault"),
+    ledger_path: Path = Path(".crux-runtime/ledger/ledger.jsonl"),
+    db_path: Path = Path(".crux-runtime/crux.db"),
+    shadow_db_path: Path = Path(".crux-runtime/shadow_ratchet.db"),
+) -> FastAPI:
+    load_local_env()
+    watchdog_ctrl = WatchdogLoopController(vault_dir=vault_dir, db_path=db_path)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        await watchdog_ctrl.stop()
+
+    app = FastAPI(title="Crux v2 Intelligence Console", version="0.2.0", lifespan=lifespan)
+
+    def _collect_resolved_forecasts() -> list[ResolvedForecast]:
+        ledger = HashChainLedger(ledger_path)
+        commits, resolutions = ledger.list_commits_and_resolutions()
+        res_map = {(r["contract_id"], r["pred_id"]): int(r["outcome"]) for r in resolutions}
+        return [
+            ResolvedForecast(
+                c["contract_id"],
+                p["pred_id"],
+                c["canonical_asset"]["protocol_slug"],
+                Decimal(str(p["p_model"])),
+                Decimal(str(p["p_baseline"])),
+                res_map[(c["contract_id"], p["pred_id"])],
+            )
+            for c in commits
+            for p in c.get("falsifiable_predictions", [])
+            if (c["contract_id"], p["pred_id"]) in res_map
+        ]
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index() -> HTMLResponse:
+        html_path = STATIC_DIR / "index.html"
+        return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+    @app.get("/api/overview")
+    async def api_overview() -> dict[str, Any]:
+        reg = load_registry(vault_dir)
+        dossiers_passed = 0
+        total_receipts = 0
+        verified_receipts = 0
+        court_verdicts = 0
+
+        for slug in reg:
+            rcpts = _load_protocol_receipts(vault_dir, slug)
+            total_receipts += len(rcpts)
+            verified_receipts += sum(1 for r in rcpts if r.status == EvidenceStatus.VERIFIED)
+            dossier = vault_dir / "protocols" / slug / "dossier.md"
+            if dossier.exists():
+                md_text = dossier.read_text(encoding="utf-8")
+                rmap = {r.receipt_id: r for r in rcpts}
+                if lint_markdown_output(md_text, rmap, now=_dossier_eval_timestamp(md_text)).passed:
+                    dossiers_passed += 1
+            if (vault_dir / "protocols" / slug / "court_verdict.md").exists():
+                court_verdicts += 1
+
+        ledger = HashChainLedger(ledger_path)
+        ledger_intact = True
+        commits: list[dict] = []
+        resolutions: list[dict] = []
+        try:
+            commits, resolutions = ledger.list_commits_and_resolutions()
+        except LedgerTamperError:
+            ledger_intact = False
+
+        res_map = {(r["contract_id"], r["pred_id"]): int(r["outcome"]) for r in resolutions}
+        resolved_objs = [
+            ResolvedForecast(
+                c["contract_id"],
+                p["pred_id"],
+                c["canonical_asset"]["protocol_slug"],
+                Decimal(str(p["p_model"])),
+                Decimal(str(p["p_baseline"])),
+                res_map[(c["contract_id"], p["pred_id"])],
+            )
+            for c in commits
+            for p in c.get("falsifiable_predictions", [])
+            if (c["contract_id"], p["pred_id"]) in res_map
+        ]
+        cal = compute_calibration_report(resolved_objs)
+        store = BiTemporalStore(db_path)
+        tel = store.get_telemetry()
+        ratchet = ShadowRatchetStore(shadow_db_path)
+
+        return {
+            "protocols_total": len(reg),
+            "gate_d2_passed": dossiers_passed,
+            "court_verdicts_count": court_verdicts,
+            "total_receipts": total_receipts,
+            "verified_receipts": verified_receipts,
+            "ledger": {
+                "intact": ledger_intact,
+                "commits": len(commits),
+                "resolved": cal.n_total,
+                "kish_n_eff": str(cal.kish_n_eff),
+                "brier_model": str(cal.brier_model),
+                "brier_baseline": str(cal.brier_baseline),
+                "bss": str(cal.brier_skill_score),
+                "ece": str(cal.ece_10bin),
+            },
+            "watchdog": {
+                "total_events": tel.total_events,
+                "filtered_zero_llm": tel.filtered_zero_llm,
+                "zero_llm_filter_pct": tel.zero_llm_filter_pct,
+                "emitted_alerts": tel.emitted_alerts,
+                "false_positive_pct": tel.false_positive_pct,
+            },
+            "ratchet": {
+                "n_trials_cumulative": ratchet.get_cumulative_n_trials(),
+                "candidates": [
+                    {
+                        "candidate_id": c.candidate_id,
+                        "trial_number": c.trial_number,
+                        "status": c.status,
+                        "created_at_utc": c.created_at_utc.isoformat(),
+                        "resolved_pairs": len(ratchet.get_resolved_pairs(c.candidate_id)),
+                    }
+                    for c in ratchet.list_candidates()
+                ],
+            },
+        }
+
+    @app.get("/api/protocols")
+    async def api_protocols() -> list[dict[str, Any]]:
+        reg = load_registry(vault_dir)
+        store = BiTemporalStore(db_path)
+        items: list[dict[str, Any]] = []
+        for slug, entry in reg.items():
+            rcpts = _load_protocol_receipts(vault_dir, slug)
+            ver = sum(1 for r in rcpts if r.status == EvidenceStatus.VERIFIED)
+            dossier_exists = (vault_dir / "protocols" / slug / "dossier.md").exists()
+            court_exists = (vault_dir / "protocols" / slug / "court_verdict.md").exists()
+            claims = store.list_active_claims(slug)
+
+            # Determine concise health state dot
+            sol_mint = _latest_metric(rcpts, "mint_authority_active")
+            is_proxy = _latest_metric(rcpts, "is_upgradeable_proxy")
+            excl_pct = _latest_metric(rcpts, "excluded_tvl_pct")
+            slip_250k = _latest_metric(rcpts, "sell_impact_250k_bps")
+            health = "verified"
+            if sol_mint == "true" or slip_250k == "BOOK_EXHAUSTED":
+                health = "critical"
+            elif is_proxy == "true" or (excl_pct and float(excl_pct) > 20.0):
+                health = "warn"
+
+            items.append(
+                {
+                    "slug": slug,
+                    "name": entry.name,
+                    "category": entry.category,
+                    "tier": entry.tier,
+                    "chain_id": entry.chain_id,
+                    "token_address": entry.token_address,
+                    "tradoor_deep_link": build_tradoor_deep_link(entry.tradoor_market),
+                    "receipts_verified": ver,
+                    "receipts_total": len(rcpts),
+                    "has_dossier": dossier_exists,
+                    "has_court": court_exists,
+                    "active_claims": len(claims),
+                    "net_tvl_usd": _latest_metric(rcpts, "net_deduplicated_tvl_usd"),
+                    "annualized_fees_usd": _latest_metric(rcpts, "annualized_fees_usd"),
+                    "sell_impact_250k_bps": slip_250k,
+                    "health": health,
+                }
+            )
+        return items
+
+    @app.get("/api/protocols/{slug}")
+    async def api_protocol_detail(slug: str, monthly_unlock_usd: str = Query("5000000")) -> dict[str, Any]:
+        reg = load_registry(vault_dir)
+        if slug not in reg:
+            raise HTTPException(status_code=404, detail=f"Unknown protocol: {slug}")
+        entry = reg[slug]
+        proto_dir = vault_dir / "protocols" / slug
+        rcpts = _load_protocol_receipts(vault_dir, slug)
+        dossier_md = (proto_dir / "dossier.md").read_text(encoding="utf-8") if (proto_dir / "dossier.md").exists() else ""
+        court_md = (proto_dir / "court_verdict.md").read_text(encoding="utf-8") if (proto_dir / "court_verdict.md").exists() else ""
+        rmap = {r.receipt_id: r for r in rcpts}
+        dossier_gate_passed = (
+            lint_markdown_output(dossier_md, rmap, now=_dossier_eval_timestamp(dossier_md)).passed
+            if dossier_md
+            else False
+        )
+        receipts_fresh_now = (
+            lint_markdown_output(dossier_md, rmap).passed if dossier_md else False
+        )
+
+        store = BiTemporalStore(db_path)
+        claims = [c.model_dump(mode="json") for c in store.list_active_claims(slug)]
+
+        sim_data: dict[str, Any] | None = None
+        if any(r.status == EvidenceStatus.VERIFIED for r in rcpts):
+            scenarios, calc_rcpt = run_mechanism_stress_simulation(
+                protocol_slug=slug,
+                receipts=rcpts,
+                monthly_unlock_usd=monthly_unlock_usd,
+                horizon_days=90,
+            )
+            sim_data = {
+                "calc_receipt_id": calc_rcpt.calc_receipt_id,
+                "scenarios": [
+                    {
+                        "scenario_name": s.scenario_name,
+                        "projected_net_fees_usd": str(s.projected_net_fees_usd),
+                        "projected_unlock_sell_usd": str(s.projected_unlock_sell_usd),
+                        "net_flow_balance_usd": str(s.net_flow_balance_usd),
+                        "projected_tvl_usd": str(s.projected_tvl_usd),
+                        "estimated_exit_slippage_bps": str(s.estimated_exit_slippage_bps),
+                        "solvency_flag": s.solvency_flag,
+                    }
+                    for s in scenarios
+                ],
+            }
+
+        return {
+            "protocol": entry.model_dump(mode="json"),
+            "tradoor_deep_link": build_tradoor_deep_link(entry.tradoor_market),
+            "kpis": {
+                "gross_tvl_usd": _latest_metric(rcpts, "gross_tvl_usd"),
+                "net_tvl_usd": _latest_metric(rcpts, "net_deduplicated_tvl_usd"),
+                "excluded_tvl_pct": _latest_metric(rcpts, "excluded_tvl_pct"),
+                "annualized_fees_usd": _latest_metric(rcpts, "annualized_fees_usd"),
+                "fees_30d_usd": _latest_metric(rcpts, "fees_30d_usd"),
+                "mid_price_usd": _latest_metric(rcpts, "mid_price_usd"),
+                "depth_2pct_usd": _latest_metric(rcpts, "cex_depth_plus_minus_2pct_usd"),
+                "sell_impact_250k_bps": _latest_metric(rcpts, "sell_impact_250k_bps"),
+                "elr_250k": _latest_metric(rcpts, "executable_liquidity_ratio_250k"),
+                "proxy_standard": _latest_metric(rcpts, "proxy_standard"),
+                "is_token_2022": _latest_metric(rcpts, "is_token_2022"),
+                "mint_authority_active": _latest_metric(rcpts, "mint_authority_active"),
+                "extension_count": _latest_metric(rcpts, "extension_count"),
+                "commits_90d_substantive": _latest_metric(rcpts, "commits_90d_substantive"),
+            },
+            "dossier_markdown": dossier_md,
+            "dossier_gate_d2_passed": dossier_gate_passed,
+            "receipts_fresh_now": receipts_fresh_now,
+            "court_markdown": court_md,
+            "receipts": [r.model_dump(mode="json") for r in rcpts],
+            "active_claims": claims,
+            "simulation": sim_data,
+        }
+
+    @app.get("/api/contagion")
+    async def api_contagion(origin: str = Query("oracle:chainlink")) -> dict[str, Any]:
+        g = ContagionGraph()
+        g.ingest_vault_shared_admins(vault_dir)
+        hits, elapsed_ms = g.query_blast_radius(origin)
+        chokepoints = g.top_systemic_chokepoints(limit=10)
+        all_edges = [
+            {"source": r[0], "target": r[1], "type": r[2], "weight": float(r[3]), "note": r[4]}
+            for r in g.conn.execute("SELECT source_node, target_protocol, dependency_type, exposure_weight, evidence_note FROM contagion_edges").fetchall()
+        ]
+        return {
+            "origin": origin,
+            "elapsed_ms": elapsed_ms,
+            "hits": [
+                {
+                    "target_protocol": h.target_protocol,
+                    "hop_depth": h.hop_depth,
+                    "compounded_exposure": h.compounded_exposure,
+                    "dependency_path": h.dependency_path,
+                    "dependency_types": h.dependency_types,
+                }
+                for h in hits
+            ],
+            "chokepoints": [{"node": c[0], "exposed_count": c[1], "cumulative_exposure": c[2]} for c in chokepoints],
+            "edges": all_edges,
+        }
+
+    @app.get("/api/ledger")
+    async def api_ledger() -> dict[str, Any]:
+        ledger = HashChainLedger(ledger_path)
+        commits, resolutions = ledger.list_commits_and_resolutions()
+        return {"intact": True, "commits": list(reversed(commits))[:40], "resolutions": resolutions}
+
+    @app.get("/api/baselines")
+    async def api_baselines(query: str = Query("bitcoin"), currency: str = Query("BTC")) -> list[dict[str, Any]]:
+        results = await asyncio.gather(
+            fetch_polymarket_baseline(query=query),
+            fetch_kalshi_baseline(),
+            fetch_deribit_implied_prob(currency=currency),
+            return_exceptions=True,
+        )
+        out: list[dict[str, Any]] = []
+        for res in results:
+            if isinstance(res, Exception) or res is None:
+                continue
+            out.append(
+                {
+                    "venue": res.venue,
+                    "market_id": res.market_id,
+                    "question": res.question,
+                    "p_baseline": str(res.p_baseline),
+                    "liquidity_or_oi_usd": str(res.liquidity_or_oi_usd),
+                    "receipt_id": res.receipt.receipt_id,
+                    "metrics": res.receipt.extracted_metrics,
+                }
+            )
+        return out
+
+    @app.post("/api/actions/audit/{slug}")
+    async def api_run_audit(slug: str, llm: bool = Query(True)) -> dict[str, Any]:
+        reg = load_registry(vault_dir)
+        if slug not in reg:
+            raise HTTPException(status_code=404, detail=f"Unknown protocol: {slug}")
+        path, rcpts, discs, used_model = await _run_audit_async(
+            reg[slug],
+            vault_dir=vault_dir,
+            ledger_path=ledger_path,
+            raw_query=None,
+            commit_forecast=True,
+            enable_llm=llm,
+        )
+        return {
+            "status": "ok",
+            "dossier": str(path),
+            "receipts_verified": sum(1 for r in rcpts if r.status == EvidenceStatus.VERIFIED),
+            "receipts_total": len(rcpts),
+            "flags": len(discs),
+            "model": used_model,
+        }
+
+    @app.post("/api/actions/court/{slug}")
+    async def api_run_court(slug: str) -> dict[str, Any]:
+        reg = load_registry(vault_dir)
+        if slug not in reg:
+            raise HTTPException(status_code=404, detail=f"Unknown protocol: {slug}")
+        entry = reg[slug]
+        rcpts = _load_protocol_receipts(vault_dir, slug)
+        if not rcpts:
+            _, rcpts, _, _ = await _run_audit_async(entry, vault_dir=vault_dir, ledger_path=ledger_path, raw_query=None, commit_forecast=False)
+        masked = mask_user_query(protocol_slug=slug, canonical_asset=entry.to_canonical_asset())
+        res = await run_crux_court(entry=entry, masked=masked, receipts=rcpts[:8], discrepancies=[])
+        (vault_dir / "protocols" / slug / "court_verdict.md").write_text(res.full_report_markdown, encoding="utf-8")
+        return {
+            "status": "ok",
+            "blue_d1": res.blue.passed_gate_d1,
+            "red_d1": res.red.passed_gate_d1,
+            "judge_model": res.judge_model,
+            "judge_d2": res.passed_gate_d2,
+            "elapsed_sec": res.elapsed_sec,
+            "estimated_cost_usd": res.estimated_cost_usd,
+        }
+
+    @app.post("/api/protocols")
+    async def api_add_protocol(req: AddProtocolRequest) -> dict[str, Any]:
+        """Validate and persist a custom canonical protocol into registry.yaml (+ optional immediate audit)."""
+        def _clean_opt(val: str | None) -> str | None:
+            return val.strip() if isinstance(val, str) and val.strip() else None
+
+        try:
+            entry = ProtocolEntry(
+                slug=req.slug.strip().lower(),
+                name=req.name.strip(),
+                category=req.category.strip().lower(),
+                tier=req.tier.strip().lower(),
+                chain_id=req.chain_id.strip(),
+                token_address=req.token_address.strip(),
+                defillama_slug=_clean_opt(req.defillama_slug),
+                github_repo=_clean_opt(req.github_repo),
+                snapshot_space=_clean_opt(req.snapshot_space),
+                cex_symbol=_clean_opt(req.cex_symbol),
+                tradoor_market=_clean_opt(req.tradoor_market),
+                hyperliquid_coin=_clean_opt(req.hyperliquid_coin),
+                expected_decimals=req.expected_decimals,
+            )
+            saved = append_protocol_to_registry(entry, vault_dir=vault_dir)
+        except ValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ValueError as exc:
+            msg = str(exc)
+            code = 409 if "already" in msg.lower() else 400
+            raise HTTPException(status_code=code, detail=msg) from exc
+
+        audit_summary: dict[str, Any] | None = None
+        if req.run_audit:
+            path, rcpts, discs, used_model = await _run_audit_async(
+                saved,
+                vault_dir=vault_dir,
+                ledger_path=ledger_path,
+                raw_query=None,
+                commit_forecast=True,
+                enable_llm=True,
+            )
+            audit_summary = {
+                "dossier": str(path),
+                "receipts_verified": sum(1 for r in rcpts if r.status == EvidenceStatus.VERIFIED),
+                "receipts_total": len(rcpts),
+                "flags": len(discs),
+                "model": used_model,
+            }
+
+        return {
+            "status": "ok",
+            "protocol": saved.model_dump(mode="json"),
+            "tradoor_deep_link": build_tradoor_deep_link(saved.tradoor_market),
+            "audit": audit_summary,
+        }
+
+    @app.get("/api/watchdog/status")
+    async def api_watchdog_status(limit: int = Query(20, ge=1, le=50)) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        return watchdog_ctrl.snapshot(store, limit=limit)
+
+    @app.post("/api/actions/watchdog/toggle")
+    async def api_watchdog_toggle(req: WatchdogToggleRequest) -> dict[str, Any]:
+        if req.enabled:
+            await watchdog_ctrl.start(interval_sec=req.interval_sec, slugs=req.slugs)
+        else:
+            await watchdog_ctrl.stop()
+        store = BiTemporalStore(db_path)
+        return watchdog_ctrl.snapshot(store)
+
+    @app.post("/api/actions/resolve")
+    async def api_resolve_forecasts(dry_run: bool = Query(True)) -> dict[str, Any]:
+        previews = await resolve_open_predictions(
+            ledger_path=ledger_path,
+            vault_dir=vault_dir,
+            dry_run=dry_run,
+        )
+        due_count = sum(1 for p in previews if p.due)
+        committed_count = sum(1 for p in previews if p.due and p.outcome is not None and not dry_run)
+        return {
+            "status": "ok",
+            "dry_run": dry_run,
+            "checked": len(previews),
+            "due_count": due_count,
+            "committed_count": committed_count,
+            "previews": [
+                {
+                    "contract_id": p.contract_id,
+                    "pred_id": p.pred_id,
+                    "protocol_slug": p.protocol_slug,
+                    "due": p.due,
+                    "resolve_at_utc": p.resolve_at_utc,
+                    "outcome": p.outcome,
+                    "receipt_id": p.receipt_id,
+                    "note": p.note,
+                }
+                for p in previews[:30]
+            ],
+        }
+
+    @app.post("/api/actions/ratchet/propose")
+    async def api_ratchet_propose(req: RatchetProposeRequest | None = None) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        base_playbook = vault_dir / "playbooks" / "forensic-base.md"
+        cand_dir = vault_dir / "playbooks" / "candidates"
+        cand_dir.mkdir(parents=True, exist_ok=True)
+        ratchet = ShadowRatchetStore(shadow_db_path)
+        next_trial = ratchet.get_cumulative_n_trials() + 1
+        cand_id = f"cand-{now.strftime('%Y%m%d-%H%M%S')}-t{next_trial}"
+        cand_path = cand_dir / f"{cand_id}.md"
+        base_text = base_playbook.read_text(encoding="utf-8") if base_playbook.exists() else "# Crux Forensic Playbook\n"
+        custom_note = (req.note.strip() if req and req.note else "") or (
+            "Prospective forward-only challenger candidate registered via Crux Console (Gate V5.1: zero back-replay)."
+        )
+        patch_block = (
+            f"\n\n## Prospective Shadow Candidate (`{cand_id}` — HUMAN PR APPROVAL REQUIRED)\n"
+            f"- **Created (UTC):** {now.strftime('%Y-%m-%dT%H:%M:%SZ')}\n"
+            f"- **Hypothesis / Refinement:** {custom_note}\n"
+            "- **Anti-Leakage Invariant (Gate V5.1):** Strictly forward out-of-sample evaluation only.\n"
+        )
+        cand_path.write_text(base_text.rstrip() + patch_block, encoding="utf-8")
+        cand = ratchet.register_candidate(
+            candidate_id=cand_id,
+            parent_playbook=str(base_playbook),
+            candidate_path=cand_path,
+            created_at_utc=now,
+        )
+        return {
+            "status": "ok",
+            "candidate_id": cand.candidate_id,
+            "trial_number": cand.trial_number,
+            "created_at_utc": cand.created_at_utc.isoformat(),
+            "candidate_path": str(cand_path),
+            "playbook_sha256": cand.playbook_sha256,
+        }
+
+    @app.post("/api/actions/ratchet/postmortem")
+    async def api_ratchet_postmortem() -> dict[str, Any]:
+        resolved_objs = _collect_resolved_forecasts()
+        ratchet = ShadowRatchetStore(shadow_db_path)
+        cand, cand_path = draft_meta_postmortem_pr(
+            resolved_forecasts=resolved_objs,
+            base_playbook_path=vault_dir / "playbooks" / "forensic-base.md",
+            candidates_dir=vault_dir / "playbooks" / "candidates",
+            store=ratchet,
+        )
+        excerpt = "\n".join(cand_path.read_text(encoding="utf-8").splitlines()[-14:])
+        return {
+            "status": "ok",
+            "candidate_id": cand.candidate_id,
+            "trial_number": cand.trial_number,
+            "resolved_analyzed": len(resolved_objs),
+            "candidate_path": str(cand_path),
+            "created_at_utc": cand.created_at_utc.isoformat(),
+            "excerpt": excerpt,
+        }
+
+    @app.post("/api/actions/watch-once")
+    async def api_watch_once(slugs: str | None = Query(None)) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        pipe = MaterialityFilterPipeline(store)
+        s_list = [s.strip() for s in slugs.split(",") if s.strip()] if slugs else None
+        outcomes = await run_watch_cycle(store=store, pipeline=pipe, vault_dir=vault_dir, slugs=s_list)
+        summary = {
+            "protocols": len(outcomes),
+            "seeded_claims": sum(o.seeded_claims for o in outcomes),
+            "events_generated": sum(o.events_generated for o in outcomes),
+            "admitted": sum(len(o.admitted_events) for o in outcomes),
+        }
+        watchdog_ctrl.record_cycle(summary, source="manual_sweep", slugs=s_list)
+        return summary
+
+    return app

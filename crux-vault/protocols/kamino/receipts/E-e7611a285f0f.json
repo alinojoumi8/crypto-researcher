@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-e7611a285f0f",
+  "canonical_asset": {
+    "protocol_slug": "kamino",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AKMNOUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-02T23:51:57Z",
+  "observed_at_utc": "2026-12-02T23:52:01.789893Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "c5d2ed067355cfd1bc36c50022876981b349315e93e1879de3ff2fb65b7b7e57",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "2737502507.00",
+    "net_deduplicated_tvl_usd": "1176851713.00",
+    "excluded_double_or_borrowed_tvl_usd": "1560650794.00",
+    "excluded_tvl_pct": "57.0"
+  },
+  "metadata": {}
+}

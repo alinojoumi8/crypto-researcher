@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-24ff4ddaea85",
+  "canonical_asset": {
+    "protocol_slug": "pyusd-solana",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3AUSDCUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:52:15Z",
+  "observed_at_utc": "2026-12-02T23:52:18.326521Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "DefiLlama /summary/fees returned HTTP 400",
+  "raw_payload_sha256": "69f76c189881d8f2267c1fb6713cc0f8779f6651583f654fb4ba80814a0a8298",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

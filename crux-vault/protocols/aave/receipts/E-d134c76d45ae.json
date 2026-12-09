@@ -1,0 +1,40 @@
+{
+  "receipt_id": "E-d134c76d45ae",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "4ea4c31a106ed949712337266380048a86270c019c52890093e30a9bfa3e53c0",
+  "source_id": "evm_jsonrpc:ethereum-rpc.publicnode.com+sourcify_v2",
+  "block_or_bar_ts": "26545626:0x72ba6ea8cded",
+  "observed_at_utc": "2026-12-02T23:08:45.111624Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "6ba0fedbc1b5053cf50cc707d03fa5be59019e0643e16376a63c9b4945da1c0a",
+  "replay_command": "cast storage --block 26545626 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26545626",
+    "is_upgradeable_proxy": "true",
+    "proxy_standard": "eip1967",
+    "sourcify_verified": "true",
+    "live_decimals": "18",
+    "eip1967_implementation": "0x4295fe69b3e978eb511e4558b4407ad871612fcb"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26545626,
+    "block_hash": "0x72ba6ea8cded77e9786054d1306400bbe07aeb916795faada6983a11c24c9674",
+    "target_address": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "live_decimals": 18,
+    "eip1967_implementation": "0x4295fe69b3e978eb511e4558b4407ad871612fcb",
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match"
+  }
+}

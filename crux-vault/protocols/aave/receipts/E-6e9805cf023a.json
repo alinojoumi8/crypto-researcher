@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-6e9805cf023a",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-03T00:57:22Z",
+  "observed_at_utc": "2026-12-03T00:57:22.644469Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "991077104e3f64efcc14a996cba6385abec8bbfd6f91ff5c6395e7d7d2dc96f0",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "38602262853.00",
+    "net_deduplicated_tvl_usd": "15815268226.00",
+    "excluded_double_or_borrowed_tvl_usd": "22786994627.00",
+    "excluded_tvl_pct": "59.0"
+  },
+  "metadata": {}
+}

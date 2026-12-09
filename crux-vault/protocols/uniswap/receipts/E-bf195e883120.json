@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-bf195e883120",
+  "canonical_asset": {
+    "protocol_slug": "uniswap",
+    "chain_id": "eip155:1",
+    "token_address": "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AUNIUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:UNIUSDT",
+  "block_or_bar_ts": "2026-12-02T23:49:45Z",
+  "observed_at_utc": "2026-12-02T23:49:45.860360Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "15bd04aac13414714ec8070152f85d3c2e388c8d3aa797d1f61ee3e6c4a772c1",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "4.7415",
+    "cex_depth_plus_minus_2pct_usd": "1231230.24",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "4.9",
+    "sell_impact_250k_bps": "18.2",
+    "sell_impact_1m_bps": "107.1",
+    "executable_liquidity_ratio_250k": "0.9982"
+  },
+  "metadata": {}
+}

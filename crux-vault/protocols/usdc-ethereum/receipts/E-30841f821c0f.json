@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-30841f821c0f",
+  "canonical_asset": {
+    "protocol_slug": "usdc-ethereum",
+    "chain_id": "eip155:1",
+    "token_address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3AUSDCUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:53:19Z",
+  "observed_at_utc": "2026-12-02T23:53:21.178353Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "DefiLlama /summary/fees returned HTTP 400",
+  "raw_payload_sha256": "7732ff2a41237ed4612a8b5aa3a13d2e1108dc62090e9cee46e7e67b616ca0d3",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

@@ -1,0 +1,152 @@
+"""Tests for the Crux v2 Dark-Glass Intelligence Console Dashboard API & UI."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from crux.dashboard.app import create_dashboard_app
+
+
+def test_dashboard_html_and_core_api_endpoints(tmp_path: Path) -> None:
+    app = create_dashboard_app(
+        vault_dir=Path("crux-vault"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        db_path=tmp_path / "crux.db",
+        shadow_db_path=tmp_path / "shadow.db",
+    )
+    client = TestClient(app)
+
+    # 1. Dark-glass UI renders cleanly with all operational controls
+    r_html = client.get("/")
+    assert r_html.status_code == 200
+    assert "CRUX — Autonomous Crypto Forensic Console" in r_html.text
+    assert "contagion-svg" in r_html.text
+    assert "add-proto-drawer" in r_html.text
+    assert "btn-watchdog-nav" in r_html.text
+    assert "btn-propose-shadow" in r_html.text
+    assert "btn-draft-postmortem" in r_html.text
+
+    # 2. Overview returns 15 protocols & intact ledger
+    r_ov = client.get("/api/overview")
+    assert r_ov.status_code == 200
+    ov = r_ov.json()
+    assert ov["protocols_total"] == 15
+    assert ov["gate_d2_passed"] == 15
+    assert ov["ledger"]["intact"] is True
+
+    # 3. Protocols list returns all 15 with Tradoor deep-links
+    r_prots = client.get("/api/protocols")
+    assert r_prots.status_code == 200
+    prots = r_prots.json()
+    assert len(prots) == 15
+    assert any(p["slug"] == "aave" and p["has_dossier"] is True for p in prots)
+
+    # 4. Protocol detail returns dossier, receipts, Gate D2 status, and 4-regime CalcReceipt simulation
+    r_det = client.get("/api/protocols/aave")
+    assert r_det.status_code == 200
+    det = r_det.json()
+    assert det["dossier_gate_d2_passed"] is True
+    assert len(det["receipts"]) >= 1
+    assert det["simulation"] is not None and len(det["simulation"]["scenarios"]) == 4
+
+    # 5. DuckDB recursive contagion API runs < 2s
+    r_cg = client.get("/api/contagion?origin=lido")
+    assert r_cg.status_code == 200
+    cg = r_cg.json()
+    assert cg["elapsed_ms"] < 2000.0
+    assert len(cg["hits"]) >= 4
+
+
+def test_dashboard_add_protocol_ratchet_and_watchdog_controls(tmp_path: Path) -> None:
+    # Work on an isolated copy of registry.yaml & playbooks so tests never mutate crux-vault
+    vault_copy = tmp_path / "vault"
+    (vault_copy / "playbooks").mkdir(parents=True)
+    shutil.copy2(Path("crux-vault/registry.yaml"), vault_copy / "registry.yaml")
+    shutil.copy2(Path("crux-vault/playbooks/forensic-base.md"), vault_copy / "playbooks/forensic-base.md")
+
+    app = create_dashboard_app(
+        vault_dir=vault_copy,
+        ledger_path=tmp_path / "ledger.jsonl",
+        db_path=tmp_path / "crux.db",
+        shadow_db_path=tmp_path / "shadow.db",
+    )
+    with TestClient(app) as client:
+        # 1. Invalid EVM address rejected with 400
+        bad_addr = client.post(
+            "/api/protocols",
+            json={
+                "slug": "bad-token",
+                "name": "Bad Token",
+                "chain_id": "eip155:1",
+                "token_address": "not-an-address",
+            },
+        )
+        assert bad_addr.status_code == 400
+
+        # 2. Valid lowercase EVM address auto-checksummed to EIP-55 & saved cleanly
+        add_ok = client.post(
+            "/api/protocols",
+            json={
+                "slug": "morpho-test",
+                "name": "Morpho",
+                "category": "lending",
+                "tier": "custom",
+                "chain_id": "eip155:1",
+                "token_address": "0x58d97b57bb95320f9a05dc918aef65434969c2b2",
+                "defillama_slug": "morpho",
+                "run_audit": False,
+            },
+        )
+        assert add_ok.status_code == 200
+        saved = add_ok.json()["protocol"]
+        assert saved["slug"] == "morpho-test"
+        assert saved["token_address"] == "0x58D97B57BB95320F9a05dC918Aef65434969c2B2"
+
+        # 3. Duplicate slug rejected with 409
+        dup = client.post(
+            "/api/protocols",
+            json={
+                "slug": "morpho-test",
+                "name": "Morpho Dup",
+                "chain_id": "eip155:1",
+                "token_address": "0x58d97b57bb95320f9a05dc918aef65434969c2b2",
+            },
+        )
+        assert dup.status_code == 409
+
+        # 4. Propose forward-only shadow candidate & draft Meta-Postmortem PR
+        r_prop = client.post("/api/actions/ratchet/propose", json={"note": "Tighten ELR slippage weight."})
+        assert r_prop.status_code == 200
+        prop = r_prop.json()
+        assert prop["trial_number"] == 1
+        assert Path(prop["candidate_path"]).exists()
+
+        r_pm = client.post("/api/actions/ratchet/postmortem")
+        assert r_pm.status_code == 200
+        pm = r_pm.json()
+        assert pm["trial_number"] == 2
+        assert "Candidate Meta-Postmortem Patch" in pm["excerpt"]
+
+        # 5. Forecast resolver endpoint runs cleanly on empty ledger
+        r_res = client.post("/api/actions/resolve?dry_run=false")
+        assert r_res.status_code == 200
+        assert r_res.json()["checked"] == 0
+
+        # 6. 24/7 Watchdog toggle starts and stops cleanly
+        r_st0 = client.get("/api/watchdog/status")
+        assert r_st0.status_code == 200
+        assert r_st0.json()["running"] is False
+
+        r_on = client.post(
+            "/api/actions/watchdog/toggle",
+            json={"enabled": True, "interval_sec": 3600, "slugs": ["morpho-test"]},
+        )
+        assert r_on.status_code == 200
+        assert r_on.json()["running"] is True
+
+        r_off = client.post("/api/actions/watchdog/toggle", json={"enabled": False})
+        assert r_off.status_code == 200
+        assert r_off.json()["running"] is False

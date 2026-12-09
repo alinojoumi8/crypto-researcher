@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-41785f98323a",
+  "canonical_asset": {
+    "protocol_slug": "arbitrum",
+    "chain_id": "eip155:42161",
+    "token_address": "0x912CE59144191C1204E64559FE8253a0e49E6548",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AARBUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:50:24Z",
+  "observed_at_utc": "2026-12-02T23:50:30.390026Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "ec3f888d072ea591117f9f85db5ba665d4c803bb4053c022ab369bf1900fbd60",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "14510.00",
+    "fees_30d_usd": "481481.00",
+    "annualized_fees_usd": "5777772.00"
+  },
+  "metadata": {}
+}

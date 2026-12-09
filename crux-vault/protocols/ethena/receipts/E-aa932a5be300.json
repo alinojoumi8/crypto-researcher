@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-aa932a5be300",
+  "canonical_asset": {
+    "protocol_slug": "ethena",
+    "chain_id": "eip155:1",
+    "token_address": "0x57e114B691Db790C35207b2e685D4A43181e6061",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AENAUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-02T23:52:33Z",
+  "observed_at_utc": "2026-12-02T23:52:38.499629Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "f280ac32ebca9881cf7ab7745040ad099342e3b935eade77c8de1976fc5dbfbf",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "27321.00",
+    "fees_30d_usd": "19772529.61",
+    "annualized_fees_usd": "237270355.32"
+  },
+  "metadata": {}
+}

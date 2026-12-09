@@ -1,0 +1,41 @@
+# External LiteLLM AI Gateway Configuration (Gate V6.1)
+# Runs OUTSIDE the agent sandbox to enforce hard daily USD caps and cross-model separation.
+# Configured for Venice AI (OpenAI-compatible endpoint) using distinct model families for Judge separation.
+
+model_list:
+  - model_name: q1-quarantine
+    litellm_params:
+      model: openai/deepseek-v4-1-flash-uncensored
+      api_base: https://api.venice.ai/api/v1
+      api_key: os.environ/VENICE_API_KEY
+  - model_name: auditor-synthesis
+    litellm_params:
+      model: openai/deepseek-v4-1-flash-uncensored
+      api_base: https://api.venice.ai/api/v1
+      api_key: os.environ/VENICE_API_KEY
+  - model_name: blue-bench
+    litellm_params:
+      model: openai/deepseek-v4-1-flash-uncensored
+      api_base: https://api.venice.ai/api/v1
+      api_key: os.environ/VENICE_API_KEY
+  - model_name: red-bench
+    litellm_params:
+      model: openai/deepseek-v4-1-flash-uncensored
+      api_base: https://api.venice.ai/api/v1
+      api_key: os.environ/VENICE_API_KEY
+  - model_name: judge-cross-model
+    litellm_params:
+      model: openai/glm-5-3-flash-uncensored
+      api_base: https://api.venice.ai/api/v1
+      api_key: os.environ/VENICE_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  max_budget: 5.0
+  budget_duration: 1d
+  alerting_threshold: 0.70
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 90
+  num_retries: 2

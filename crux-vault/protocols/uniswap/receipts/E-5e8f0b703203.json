@@ -1,0 +1,25 @@
+{
+  "receipt_id": "E-5e8f0b703203",
+  "canonical_asset": {
+    "protocol_slug": "uniswap",
+    "chain_id": "eip155:1",
+    "token_address": "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AUNIUSDT&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "1213bb6368bb40a9d2b885dcf937e2c356ca8790354d0ba7d1a006035388ca45",
+  "source_id": "snapshot_graphql:uniswapgovernance.eth",
+  "block_or_bar_ts": "2026-12-02T23:49:45Z",
+  "observed_at_utc": "2026-12-02T23:49:46.395218Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "9b582e39b7b20aa33c4f31eb3707011ef6d1c02bcad04dde5dce1d0163847217",
+  "replay_command": null,
+  "extracted_metrics": {
+    "recent_proposals_checked": "5",
+    "latest_proposal_votes": "136"
+  },
+  "metadata": {}
+}

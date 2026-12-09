@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-d6a4ae6d5ad7",
+  "canonical_asset": {
+    "protocol_slug": "hyperliquid",
+    "chain_id": "hyperliquid:l1",
+    "token_address": "native:HYPE",
+    "decimals": 8,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=hyperliquid-perp%3AHYPEUSDC&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "hyperliquid_l2Book:HYPE",
+  "block_or_bar_ts": "2026-12-09T03:37:18Z",
+  "observed_at_utc": "2026-12-09T03:37:18.741323Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "a6000a648befdee14af6816f0ed012268b3e46d6ef5d44b7871a96eab3ba6a1b",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "58.5315",
+    "cex_depth_plus_minus_2pct_usd": "311835.74",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "3.8",
+    "sell_impact_250k_bps": "BOOK_EXHAUSTED",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.0000"
+  },
+  "metadata": {}
+}

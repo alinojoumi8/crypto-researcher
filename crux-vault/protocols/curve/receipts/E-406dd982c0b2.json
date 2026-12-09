@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-406dd982c0b2",
+  "canonical_asset": {
+    "protocol_slug": "curve",
+    "chain_id": "eip155:1",
+    "token_address": "0xD533a949740bb3306d119CC777fa900bA034cd52",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ACRVUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:CRVUSDT",
+  "block_or_bar_ts": "2026-12-02T23:53:04Z",
+  "observed_at_utc": "2026-12-02T23:53:04.463080Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "de42ac7a240d0ce46f8abaef0d1159e6283770eda661f4cf396139613590519b",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.1700",
+    "cex_depth_plus_minus_2pct_usd": "251526.93",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "22.6",
+    "sell_impact_250k_bps": "586.2",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.9414"
+  },
+  "metadata": {}
+}

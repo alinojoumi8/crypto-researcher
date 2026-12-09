@@ -1,0 +1,38 @@
+{
+  "receipt_id": "E-299c48c6614f",
+  "canonical_asset": {
+    "protocol_slug": "hyperliquid",
+    "chain_id": "hyperliquid:l1",
+    "token_address": "native:HYPE",
+    "decimals": 8,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=hyperliquid-perp%3AHYPEUSDC&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "4ea4c31a106ed949712337266380048a86270c019c52890093e30a9bfa3e53c0",
+  "source_id": "evm_jsonrpc:arbitrum-one-rpc.publicnode.com+sourcify_v2",
+  "block_or_bar_ts": "529588426:0xcd5882ec414b",
+  "observed_at_utc": "2026-12-02T23:08:00.060109Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "ea94eb5d2258f8c292d3e1e35b4aa754dc2f9bd2b400e99b5475a2479afec48d",
+  "replay_command": "cast storage --block 529588426 0x2Df1c51E09aECF9cacB7bc98cB1742757f163dF7 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "529588426",
+    "is_upgradeable_proxy": "false",
+    "proxy_standard": "none",
+    "sourcify_verified": "true"
+  },
+  "metadata": {
+    "chain_id": "eip155:42161",
+    "block_number": 529588426,
+    "block_hash": "0xcd5882ec414bebe1a673f3ffab06977ef70da287391227c0609da014ce28f1ec",
+    "target_address": "0x2Df1c51E09aECF9cacB7bc98cB1742757f163dF7",
+    "live_decimals": null,
+    "eip1967_implementation": null,
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match"
+  }
+}

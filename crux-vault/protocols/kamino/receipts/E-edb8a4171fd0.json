@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-edb8a4171fd0",
+  "canonical_asset": {
+    "protocol_slug": "kamino",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AKMNOUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:KMNOUSDT",
+  "block_or_bar_ts": "2026-12-02T23:52:02Z",
+  "observed_at_utc": "2026-12-02T23:52:02.868308Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "59e97be491c8db0a502c01fb4256ff5eb7f2b756f6e1c1af5d83a2399fe9b6e0",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.0222",
+    "cex_depth_plus_minus_2pct_usd": "349761.33",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "67.3",
+    "sell_impact_250k_bps": "BOOK_EXHAUSTED",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.0000"
+  },
+  "metadata": {}
+}

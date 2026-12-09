@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-0d8b50ea3622",
+  "canonical_asset": {
+    "protocol_slug": "hyperliquid",
+    "chain_id": "hyperliquid:l1",
+    "token_address": "native:HYPE",
+    "decimals": 8,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=hyperliquid-perp%3AHYPEUSDC&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-03T00:57:12Z",
+  "observed_at_utc": "2026-12-03T00:57:15.591414Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "b1a0509727083428d63cf8f5c2388b809079c9795ad6bff619cfecae0de97b92",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "3933726.00",
+    "fees_30d_usd": "101371941.00",
+    "annualized_fees_usd": "1216463292.00"
+  },
+  "metadata": {}
+}

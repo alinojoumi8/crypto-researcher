@@ -1,0 +1,47 @@
+{
+  "receipt_id": "E-e95c95f78109",
+  "canonical_asset": {
+    "protocol_slug": "pendle",
+    "chain_id": "eip155:1",
+    "token_address": "0x808507121B80c02388fAd14726482e061B8da827",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3APENDLEUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "04ee058982c5a10279ef78d0ea8952ca9713e653628714faeb8197b7f2fde63b",
+  "source_id": "evm_jsonrpc:eth-mainnet.g.alchemy.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26589990:0xe52d4127725b",
+  "observed_at_utc": "2026-12-09T03:37:13.854847Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "75ba862c09ae52751555976d36433537ae10cb60d8b1b61055a03010dbdd1c5f",
+  "replay_command": "cast storage --block 26589990 0x808507121B80c02388fAd14726482e061B8da827 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26589990",
+    "is_upgradeable_proxy": "false",
+    "proxy_standard": "none",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "contract_name": "PENDLE"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26589990,
+    "block_hash": "0xe52d4127725b64b2d4fd38e6fea07edb4e4c99c022896aa1b6ebdf05d09c6284",
+    "target_address": "0x808507121B80c02388fAd14726482e061B8da827",
+    "live_decimals": 18,
+    "proxy_standard": "none",
+    "eip1967_implementation": null,
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "PENDLE",
+    "safe_admin_multisig": null
+  }
+}

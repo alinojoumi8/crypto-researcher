@@ -1,0 +1,29 @@
+{
+  "lock_version": 1,
+  "policy": "fail_closed_on_schema_mismatch",
+  "servers": {
+    "delphi-free-mcp": {
+      "transport": "streamable-http",
+      "lane": "quarantined_narrative",
+      "pinned_version": "2026-11-30",
+      "endpoint": "https://mcp.delphidigital.io/mcp",
+      "tools_sha256": "pending_live_pin_via_crux_mcp_lock",
+      "allowed_tools": [
+        "search_research",
+        "get_report"
+      ],
+      "mcp_scan_status": "PENDING_INITIAL_PIN"
+    },
+    "openbb-odp-mcp": {
+      "transport": "stdio",
+      "lane": "deterministic_macro",
+      "pinned_package": "openbb-mcp-server==1.0.0",
+      "tools_sha256": "pending_live_pin_via_crux_mcp_lock",
+      "allowed_tools": [
+        "economy_fred_series",
+        "economy_calendar"
+      ],
+      "mcp_scan_status": "PENDING_INITIAL_PIN"
+    }
+  }
+}

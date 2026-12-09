@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-36651c6d0473",
+  "canonical_asset": {
+    "protocol_slug": "arbitrum",
+    "chain_id": "eip155:42161",
+    "token_address": "0x912CE59144191C1204E64559FE8253a0e49E6548",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AARBUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:ARBUSDT",
+  "block_or_bar_ts": "2026-12-02T23:50:30Z",
+  "observed_at_utc": "2026-12-02T23:50:30.641911Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "4ca0741f2ef64d991b920116a8759d033719c2e06860c9cbb193dbfcb0fb5d39",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.1162",
+    "cex_depth_plus_minus_2pct_usd": "353123.56",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "16.5",
+    "sell_impact_250k_bps": "93.2",
+    "sell_impact_1m_bps": "2036.2",
+    "executable_liquidity_ratio_250k": "0.9907"
+  },
+  "metadata": {}
+}

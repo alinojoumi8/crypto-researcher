@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-29bd103ee3d3",
+  "canonical_asset": {
+    "protocol_slug": "pendle",
+    "chain_id": "eip155:1",
+    "token_address": "0x808507121B80c02388fAd14726482e061B8da827",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3APENDLEUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:PENDLEUSDT",
+  "block_or_bar_ts": "2026-12-09T03:37:17Z",
+  "observed_at_utc": "2026-12-09T03:37:18.208352Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "f08dab5aecdcdd15eb9bdfc5cb47fe54d74c9dfef33956317a3b9928779cfa87",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.9375",
+    "cex_depth_plus_minus_2pct_usd": "666072.55",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "28.3",
+    "sell_impact_250k_bps": "62.4",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.9938"
+  },
+  "metadata": {}
+}

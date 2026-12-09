@@ -1,0 +1,49 @@
+{
+  "receipt_id": "E-3a75ceae3499",
+  "canonical_asset": {
+    "protocol_slug": "eigenlayer",
+    "chain_id": "eip155:1",
+    "token_address": "0xec53bF9167f50cDEB3Ae105f56099aaaB9061F83",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AEIGENUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "04ee058982c5a10279ef78d0ea8952ca9713e653628714faeb8197b7f2fde63b",
+  "source_id": "evm_jsonrpc:ethereum-rpc.publicnode.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26545845:0x41e048790f5a",
+  "observed_at_utc": "2026-12-02T23:52:46.607656Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "582bc58d48d7740241139f20dd0d1d2814f7f601ea9e3cc54425f4d7be860ab6",
+  "replay_command": "cast storage --block 26545845 0x858646372CC42E1A627fcE94aa7A7033e7CF075A 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26545845",
+    "is_upgradeable_proxy": "true",
+    "proxy_standard": "eip1967",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "eip1967_implementation": "0xa7536C85898dC424c6BFe8592F983661f830656A",
+    "eip1967_admin": "0x8b9566AdA63B64d1E1dcF1418b43fd1433b72444",
+    "contract_name": "StrategyManager"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26545845,
+    "block_hash": "0x41e048790f5abd623560aa77bc720ff3c89c0d6b51b7ec03a60b64381f109497",
+    "target_address": "0x858646372CC42E1A627fcE94aa7A7033e7CF075A",
+    "live_decimals": 18,
+    "proxy_standard": "eip1967",
+    "eip1967_implementation": "0xa7536C85898dC424c6BFe8592F983661f830656A",
+    "eip1967_admin": "0x8b9566AdA63B64d1E1dcF1418b43fd1433b72444",
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "exact_match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "StrategyManager",
+    "safe_admin_multisig": null
+  }
+}
