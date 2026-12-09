@@ -23,7 +23,7 @@ uv run crux audit pyusd-solana
 # Optional: include Venice AI forensic synthesis (requires VENICE_API_KEY in .env)
 uv run crux audit aave --llm
 
-# 4. Verify all 50 vault dossiers against saved SHA-256 receipts (Universal Gate D2)
+# 4. Verify citation & metric provenance across all 50 vault dossiers against saved receipts (Universal Gate D2)
 uv run crux verify-vault
 
 # 5. Verify SHA-256 hash-chained forecast ledger & inspect Brier calibration
@@ -62,11 +62,12 @@ Run the Read-Only Data Proxy and `--network=internal` sandbox self-test (checks 
 # 1. Create local .env from template only if missing (preserves existing keys; paid/push keys are optional)
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # macOS/Linux: [ -f .env ] || cp .env.example .env
 
-# 2. Build & run the Read-Only Data Proxy + isolated sandbox self-test
-docker compose -f docker/docker-compose.yml build data-proxy sandbox
-docker compose -f docker/docker-compose.yml up -d data-proxy
-docker compose -f docker/docker-compose.yml --profile run run --rm sandbox --self-test
-docker compose -f docker/docker-compose.yml down
+# 2. Build & run the Read-Only Data Proxy + isolated sandbox self-test in a dedicated Compose project
+#    (uses -p crux-selftest so tearing down never stops an already-running litellm-gateway)
+docker compose -p crux-selftest -f docker/docker-compose.yml build data-proxy sandbox
+docker compose -p crux-selftest -f docker/docker-compose.yml up -d data-proxy
+docker compose -p crux-selftest -f docker/docker-compose.yml --profile run run --rm sandbox --self-test
+docker compose -p crux-selftest -f docker/docker-compose.yml down
 ```
 
 ## Verification Suites & CI
