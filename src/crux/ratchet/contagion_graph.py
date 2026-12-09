@@ -15,7 +15,7 @@ from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 class ContagionEdge:
     source_node: str  # Failure origin (e.g. "oracle:chainlink-eth-usd", "usdc-ethereum", "lido")
     target_protocol: str  # Downstream exposed protocol (e.g. "aave", "pendle", "hyperliquid")
-    dependency_type: str  # oracle | collateral_lst_lrt | stablecoin_backing | bridge_custody | shared_multisig
+    dependency_type: str  # oracle | collateral_lst_lrt | stablecoin_backing | bridge_custody | shared_multisig | governance_yield | dex_liquidity
     exposure_weight: float  # 0.0 - 1.0 severity/dependency weight
     evidence_note: str
 

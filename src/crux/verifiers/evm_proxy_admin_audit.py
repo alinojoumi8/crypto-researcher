@@ -69,10 +69,21 @@ async def _rpc_call(rpc_url: str, method: str, params: list[Any]) -> dict[str, A
     return resp.json()
 
 
-async def _pick_working_rpc(candidates: list[str]) -> tuple[str, dict[str, Any]]:
+async def _pick_working_rpc(
+    candidates: list[str],
+    *,
+    expected_chain_id: int | None = None,
+) -> tuple[str, dict[str, Any]]:
     last_err: Exception | None = None
     for url in candidates:
         try:
+            if expected_chain_id is not None:
+                cid_resp = await _rpc_call(url, "eth_chainId", [])
+                cid_hex = cid_resp.get("result")
+                if not isinstance(cid_hex, str) or int(cid_hex, 16) != expected_chain_id:
+                    raise ValueError(
+                        f"RPC {url} returned eth_chainId={cid_hex!r}, expected {expected_chain_id}"
+                    )
             blk_resp = await _rpc_call(url, "eth_getBlockByNumber", ["latest", False])
             if blk_resp.get("result"):
                 return url, blk_resp
@@ -173,7 +184,7 @@ async def run_evm_proxy_admin_audit(entry: ProtocolEntry) -> tuple[EvidenceRecei
 
     candidates, numeric_chain, safe_slug = _rpc_candidates_for(target_chain)
     try:
-        rpc_url, blk_resp = await _pick_working_rpc(candidates)
+        rpc_url, blk_resp = await _pick_working_rpc(candidates, expected_chain_id=numeric_chain)
         rpc_host = (urlparse(rpc_url).hostname or "evm-rpc").lower()
         blk = blk_resp["result"]
         block_hex = blk["number"]
