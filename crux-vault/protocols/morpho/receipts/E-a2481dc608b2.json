@@ -1,0 +1,48 @@
+{
+  "receipt_id": "E-a2481dc608b2",
+  "canonical_asset": {
+    "protocol_slug": "morpho",
+    "chain_id": "eip155:1",
+    "token_address": "0x58D97B57BB95320F9a05dC918Aef65434969c2B2",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AMORPHOUSDT&tf=4h"
+  },
+  "verifier_name": "evm_proxy_admin_audit.py",
+  "script_sha256": "ee31a23735e284c77d73f599b23ff185610949b07c2f2f2f9ed1530071f49f09",
+  "source_id": "evm_jsonrpc:eth-mainnet.g.alchemy.com+sourcify_v2+etherscan_v2",
+  "block_or_bar_ts": "26590352:0xaa9dd5bcd015",
+  "observed_at_utc": "2026-12-09T04:49:31.310914Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "5f2516dc24717b4060bf81c199e9370184dc43ce609572cb94f76d4e872c23f3",
+  "replay_command": "cast storage --block 26590352 0x58D97B57BB95320F9a05dC918Aef65434969c2B2 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  "extracted_metrics": {
+    "block_number": "26590352",
+    "is_upgradeable_proxy": "true",
+    "proxy_standard": "eip1967",
+    "sourcify_verified": "true",
+    "etherscan_v2_verified": "true",
+    "source_verified_any": "true",
+    "live_decimals": "18",
+    "eip1967_implementation": "0x4364fd2371b6318159366abFA51f190df5C24852",
+    "contract_name": "MorphoTokenEthereum"
+  },
+  "metadata": {
+    "chain_id": "eip155:1",
+    "block_number": 26590352,
+    "block_hash": "0xaa9dd5bcd015e0bdeec38b44154b0f150f96299dac7fb00397dd03af54541f5e",
+    "target_address": "0x58D97B57BB95320F9a05dC918Aef65434969c2B2",
+    "live_decimals": 18,
+    "proxy_standard": "eip1967",
+    "eip1967_implementation": "0x4364fd2371b6318159366abFA51f190df5C24852",
+    "eip1967_admin": null,
+    "eip1967_beacon": null,
+    "sourcify_verified": true,
+    "sourcify_status": "exact_match",
+    "etherscan_verified": true,
+    "etherscan_status": "verified",
+    "contract_name": "MorphoTokenEthereum",
+    "safe_admin_multisig": null
+  }
+}

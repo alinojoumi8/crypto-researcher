@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-7106e0aa947c",
+  "canonical_asset": {
+    "protocol_slug": "wormhole",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AWUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:57Z",
+  "observed_at_utc": "2026-12-09T04:50:02.090901Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "6a775f5eff8f326a84b49e6ba573ff81f76304599245c9bcc9e9036544d4f497",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "169.00",
+    "fees_30d_usd": "13075.00",
+    "annualized_fees_usd": "156900.00"
+  },
+  "metadata": {}
+}

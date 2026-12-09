@@ -29,19 +29,19 @@ def test_dashboard_html_and_core_api_endpoints(tmp_path: Path) -> None:
     assert "btn-propose-shadow" in r_html.text
     assert "btn-draft-postmortem" in r_html.text
 
-    # 2. Overview returns 15 protocols & intact ledger
+    # 2. Overview returns 50 protocols & intact ledger
     r_ov = client.get("/api/overview")
     assert r_ov.status_code == 200
     ov = r_ov.json()
-    assert ov["protocols_total"] == 15
-    assert ov["gate_d2_passed"] == 15
+    assert ov["protocols_total"] == 50
+    assert ov["gate_d2_passed"] == 50
     assert ov["ledger"]["intact"] is True
 
-    # 3. Protocols list returns all 15 with Tradoor deep-links
+    # 3. Protocols list returns all 50 with Tradoor deep-links
     r_prots = client.get("/api/protocols")
     assert r_prots.status_code == 200
     prots = r_prots.json()
-    assert len(prots) == 15
+    assert len(prots) == 50
     assert any(p["slug"] == "aave" and p["has_dossier"] is True for p in prots)
 
     # 4. Protocol detail returns dossier, receipts, Gate D2 status, and 4-regime CalcReceipt simulation
@@ -90,29 +90,29 @@ def test_dashboard_add_protocol_ratchet_and_watchdog_controls(tmp_path: Path) ->
         add_ok = client.post(
             "/api/protocols",
             json={
-                "slug": "morpho-test",
-                "name": "Morpho",
-                "category": "lending",
+                "slug": "gnosis-test",
+                "name": "Gnosis",
+                "category": "infra",
                 "tier": "custom",
                 "chain_id": "eip155:1",
-                "token_address": "0x58d97b57bb95320f9a05dc918aef65434969c2b2",
-                "defillama_slug": "morpho",
+                "token_address": "0x6810e776880c02933d47db1b9fc05908e5386b96",
+                "defillama_slug": "gnosis",
                 "run_audit": False,
             },
         )
         assert add_ok.status_code == 200
         saved = add_ok.json()["protocol"]
-        assert saved["slug"] == "morpho-test"
-        assert saved["token_address"] == "0x58D97B57BB95320F9a05dC918Aef65434969c2B2"
+        assert saved["slug"] == "gnosis-test"
+        assert saved["token_address"] == "0x6810e776880C02933D47DB1b9fc05908e5386b96"
 
         # 3. Duplicate slug rejected with 409
         dup = client.post(
             "/api/protocols",
             json={
-                "slug": "morpho-test",
-                "name": "Morpho Dup",
+                "slug": "gnosis-test",
+                "name": "Gnosis Dup",
                 "chain_id": "eip155:1",
-                "token_address": "0x58d97b57bb95320f9a05dc918aef65434969c2b2",
+                "token_address": "0x6810e776880c02933d47db1b9fc05908e5386b96",
             },
         )
         assert dup.status_code == 409
@@ -142,7 +142,7 @@ def test_dashboard_add_protocol_ratchet_and_watchdog_controls(tmp_path: Path) ->
 
         r_on = client.post(
             "/api/actions/watchdog/toggle",
-            json={"enabled": True, "interval_sec": 3600, "slugs": ["morpho-test"]},
+            json={"enabled": True, "interval_sec": 3600, "slugs": ["gnosis-test"]},
         )
         assert r_on.status_code == 200
         assert r_on.json()["running"] is True

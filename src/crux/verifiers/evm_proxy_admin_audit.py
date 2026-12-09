@@ -37,6 +37,14 @@ def _rpc_candidates_for(chain_id: str) -> tuple[list[str], int, str]:
         primary = os.getenv("ALCHEMY_ARB_RPC_URL")
         urls = [u for u in (primary, "https://arbitrum-one-rpc.publicnode.com") if u]
         return urls, 42161, "arb1"
+    if chain_id == "eip155:10":
+        primary = os.getenv("ALCHEMY_OP_RPC_URL")
+        urls = [u for u in (primary, "https://optimism-rpc.publicnode.com") if u]
+        return urls, 10, "oeth"
+    if chain_id == "eip155:8453":
+        primary = os.getenv("ALCHEMY_BASE_RPC_URL")
+        urls = [u for u in (primary, "https://base-rpc.publicnode.com") if u]
+        return urls, 8453, "base"
     raise ValueError(f"Unsupported EVM chain_id: {chain_id}")
 
 

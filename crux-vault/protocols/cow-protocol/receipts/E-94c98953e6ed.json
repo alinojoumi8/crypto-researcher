@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-94c98953e6ed",
+  "canonical_asset": {
+    "protocol_slug": "cow-protocol",
+    "chain_id": "eip155:1",
+    "token_address": "0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ACOWUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:50Z",
+  "observed_at_utc": "2026-12-09T04:49:51.953371Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "c1dd5d773482bebb0f5b4ed0916b7647f66bea753710d552f3df8d8270418423",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "77276.00",
+    "fees_30d_usd": "4964339.00",
+    "annualized_fees_usd": "59572068.00"
+  },
+  "metadata": {}
+}

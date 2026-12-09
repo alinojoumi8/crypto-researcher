@@ -29,39 +29,78 @@ class ContagionHit:
     dependency_types: str
 
 
-# Real-world verified DeFi infrastructure & collateral topology across Crux's 15-protocol registry
+# Real-world verified DeFi infrastructure & collateral topology across Crux's 50-protocol registry
 DEFAULT_MAINNET_EDGES: list[ContagionEdge] = [
     # Shared Oracles
     ContagionEdge("oracle:chainlink", "aave", "oracle", 0.95, "Primary Aave V3 price feed oracle"),
+    ContagionEdge("oracle:chainlink", "compound", "oracle", 0.95, "Compound III Comet price feeds"),
+    ContagionEdge("oracle:chainlink", "morpho", "oracle", 0.90, "Morpho Blue curated vault price feeds"),
+    ContagionEdge("oracle:chainlink", "maker-sky", "oracle", 0.80, "Sky/Maker collateral oracle security module"),
+    ContagionEdge("oracle:chainlink", "gmx", "oracle", 0.90, "GMX V2 Chainlink Data Streams execution oracle"),
+    ContagionEdge("oracle:chainlink", "synthetix", "oracle", 0.85, "Synthetix V3 Pyth/Chainlink price feeds"),
+    ContagionEdge("oracle:chainlink", "fluid-instadapp", "oracle", 0.85, "Fluid lending liquidation oracle feeds"),
     ContagionEdge("oracle:chainlink", "lido", "oracle", 0.70, "stETH secondary market / DeFi collateral pricing"),
     ContagionEdge("oracle:chainlink", "pendle", "oracle", 0.75, "PT/YT underlying yield market pricing"),
     ContagionEdge("oracle:chainlink", "ethena", "oracle", 0.65, "sUSDe & USDe collateral pricing"),
     ContagionEdge("oracle:chainlink", "curve", "oracle", 0.60, "crvUSD & pool oracle feeds"),
     ContagionEdge("oracle:pyth", "kamino", "oracle", 0.85, "Solana lending market price feeds"),
     ContagionEdge("oracle:pyth", "jupiter", "oracle", 0.80, "Jupiter Perps oracle pricing"),
+    ContagionEdge("oracle:pyth", "drift", "oracle", 0.90, "Drift V2 Solana perpetuals mark/oracle pricing"),
+    ContagionEdge("oracle:pyth", "synthetix", "oracle", 0.70, "Synthetix V3 low-latency perps oracle"),
     # LST / LRT Composable Collateral Loops
     ContagionEdge("lido", "aave", "collateral_lst_lrt", 0.85, "wstETH is Aave V3 top collateral asset"),
+    ContagionEdge("lido", "morpho", "collateral_lst_lrt", 0.80, "wstETH core Morpho Blue collateral market"),
+    ContagionEdge("lido", "compound", "collateral_lst_lrt", 0.70, "wstETH Compound III Ethereum collateral"),
+    ContagionEdge("lido", "fluid-instadapp", "collateral_lst_lrt", 0.75, "wstETH major Fluid smart-collateral vault"),
     ContagionEdge("lido", "eigenlayer", "collateral_lst_lrt", 0.75, "stETH restaked inside EigenLayer strategies"),
     ContagionEdge("lido", "pendle", "collateral_lst_lrt", 0.70, "stETH & LRT yield-tokenization pools"),
     ContagionEdge("lido", "curve", "collateral_lst_lrt", 0.65, "stETH/ETH primary DEX liquidity pool"),
+    ContagionEdge("etherfi", "aave", "collateral_lst_lrt", 0.80, "weETH major Aave V3 e-Mode collateral"),
+    ContagionEdge("etherfi", "pendle", "collateral_lst_lrt", 0.85, "weETH flagship Pendle PT/YT liquidity"),
+    ContagionEdge("etherfi", "morpho", "collateral_lst_lrt", 0.70, "weETH/WETH Morpho curated vaults"),
+    ContagionEdge("etherfi", "eigenlayer", "collateral_lst_lrt", 0.90, "ether.fi native restaking delegated to EigenLayer"),
+    ContagionEdge("rocket-pool", "aave", "collateral_lst_lrt", 0.55, "rETH Aave V3 collateral asset"),
+    ContagionEdge("rocket-pool", "balancer", "collateral_lst_lrt", 0.65, "rETH/WETH primary Balancer composable pool"),
+    ContagionEdge("cbeth-coinbase", "compound", "collateral_lst_lrt", 0.60, "cbETH Compound III collateral"),
+    ContagionEdge("cbeth-coinbase", "aero-base", "collateral_lst_lrt", 0.65, "cbETH/WETH Base liquidity pools"),
     ContagionEdge("eigenlayer", "pendle", "collateral_lst_lrt", 0.80, "LRT restaking points & yield markets"),
     ContagionEdge("jito", "kamino", "collateral_lst_lrt", 0.80, "JitoSOL major Solana lending collateral"),
+    ContagionEdge("jito", "drift", "collateral_lst_lrt", 0.70, "JitoSOL cross-margin perp collateral on Drift"),
     ContagionEdge("jito", "jupiter", "collateral_lst_lrt", 0.60, "JitoSOL in JLP / Solana routing liquidity"),
-    # Stablecoin & Bridge Custody
+    ContagionEdge("marinade", "kamino", "collateral_lst_lrt", 0.55, "mSOL Solana lending collateral"),
+    # Stablecoin, Wrapped BTC & Bridge Custody
     ContagionEdge("usdc-ethereum", "hyperliquid", "bridge_custody", 0.95, "Arbitrum Bridge2 holds USDC backing Hyperliquid margin"),
     ContagionEdge("usdc-ethereum", "aave", "stablecoin_backing", 0.80, "Major lending/borrowing liquidity pool"),
+    ContagionEdge("usdc-ethereum", "compound", "stablecoin_backing", 0.85, "Primary Compound III cUSDCv3 base asset"),
+    ContagionEdge("usdc-ethereum", "morpho", "stablecoin_backing", 0.80, "Primary Morpho Blue USDC borrow markets"),
+    ContagionEdge("usdc-ethereum", "aero-base", "stablecoin_backing", 0.85, "Core USDC base liquidity on Base DEX"),
+    ContagionEdge("usdc-ethereum", "maker-sky", "stablecoin_backing", 0.75, "PSM stablecoin backing buffer"),
     ContagionEdge("usdc-ethereum", "uniswap", "stablecoin_backing", 0.75, "Top DEX base quote liquidity"),
     ContagionEdge("usdc-ethereum", "curve", "stablecoin_backing", 0.70, "3pool / crvUSD PegKeeper liquidity"),
     ContagionEdge("usdc-ethereum", "arbitrum", "bridge_custody", 0.65, "Native & bridged USDC backbone on Arbitrum"),
+    ContagionEdge("usdt-ethereum", "aave", "stablecoin_backing", 0.80, "Major USDT borrow/supply liquidity pool"),
+    ContagionEdge("usdt-ethereum", "curve", "stablecoin_backing", 0.75, "3pool / crvUSD core stablecoin pair"),
+    ContagionEdge("usdt-ethereum", "ethena", "stablecoin_backing", 0.65, "USDT CEX margin & mint/redeem liquidity"),
+    ContagionEdge("wbtc-ethereum", "aave", "collateral_lst_lrt", 0.75, "WBTC major Aave V3 collateral asset"),
+    ContagionEdge("wbtc-ethereum", "compound", "collateral_lst_lrt", 0.65, "WBTC Compound III collateral"),
+    ContagionEdge("wbtc-ethereum", "maker-sky", "collateral_lst_lrt", 0.60, "WBTC collateral vault lineage"),
     ContagionEdge("ethena", "pendle", "stablecoin_backing", 0.85, "USDe/sUSDe top Pendle TVL contributor"),
     ContagionEdge("ethena", "aave", "collateral_lst_lrt", 0.65, "sUSDe & PT-sUSDe collateral integration"),
+    ContagionEdge("ethena", "morpho", "collateral_lst_lrt", 0.75, "sUSDe / USDe high-utilization Morpho markets"),
     ContagionEdge("ethena", "curve", "stablecoin_backing", 0.60, "USDe liquidity pools"),
+    ContagionEdge("curve", "convex", "governance_yield", 0.95, "Convex locks majority veCRV supply and fee boost"),
+    ContagionEdge("curve", "frax", "stablecoin_backing", 0.70, "FRAX/crvUSD/USDC AMO liquidity reliance"),
+    ContagionEdge("curve", "yearn", "governance_yield", 0.65, "yCRV & Curve LP vault strategy reliance"),
     # L2 / Settlement Dependencies
     ContagionEdge("arbitrum", "hyperliquid", "bridge_custody", 0.85, "Hyperliquid Bridge2 settles on Arbitrum One"),
+    ContagionEdge("arbitrum", "gmx", "bridge_custody", 0.90, "GMX primary liquidity & execution chain"),
     ContagionEdge("arbitrum", "pendle", "bridge_custody", 0.50, "Major Pendle deployment chain"),
     ContagionEdge("arbitrum", "aave", "bridge_custody", 0.45, "Aave V3 Arbitrum deployment"),
-    # Solana Token-2022 issuer control plane
+    ContagionEdge("optimism", "synthetix", "bridge_custody", 0.75, "Synthetix core OP Stack deployment"),
+    # Solana Token-2022 & DeFi routing
     ContagionEdge("pyusd-solana", "kamino", "stablecoin_backing", 0.55, "PYUSD lending/liquidity markets on Solana"),
+    ContagionEdge("raydium", "jupiter", "dex_liquidity", 0.70, "Primary AMM liquidity routed by Jupiter"),
+    ContagionEdge("orca", "jupiter", "dex_liquidity", 0.65, "Core CLMM whirlpool liquidity routed by Jupiter"),
 ]
 
 

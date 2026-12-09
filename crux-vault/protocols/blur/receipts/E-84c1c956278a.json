@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-84c1c956278a",
+  "canonical_asset": {
+    "protocol_slug": "blur",
+    "chain_id": "eip155:1",
+    "token_address": "0x5283D291DBCF85356A21bA090E6db59121208b44",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ABLURUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:50:05Z",
+  "observed_at_utc": "2026-12-09T04:50:07.168879Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "dbae5322fe0d2af6c23c0e81c284f7d3590fd3e0da2075dc0eee2cd1a068ed9d",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "0.00",
+    "fees_30d_usd": "6.19",
+    "annualized_fees_usd": "74.28"
+  },
+  "metadata": {}
+}

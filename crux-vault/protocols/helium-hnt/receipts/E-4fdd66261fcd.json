@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-4fdd66261fcd",
+  "canonical_asset": {
+    "protocol_slug": "helium-hnt",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux",
+    "decimals": 8,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AHNTUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:59Z",
+  "observed_at_utc": "2026-12-09T04:49:59.621720Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "e2be299b24c95f0714433a0d2fd112b5dbbaf42498d37be986701c373316bc05",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "0.00",
+    "net_deduplicated_tvl_usd": "0.00",
+    "excluded_double_or_borrowed_tvl_usd": "0.00",
+    "excluded_tvl_pct": "0.0"
+  },
+  "metadata": {}
+}

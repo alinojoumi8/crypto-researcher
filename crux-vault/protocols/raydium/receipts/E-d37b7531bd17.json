@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-d37b7531bd17",
+  "canonical_asset": {
+    "protocol_slug": "raydium",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ARAYUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:RAYUSDT",
+  "block_or_bar_ts": "2026-12-09T04:49:55Z",
+  "observed_at_utc": "2026-12-09T04:49:55.774931Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "44a6bfc3543f1f3cc69e83a763574284a586a266e2886adfbdc3d8d6e5d7ba3a",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "1.1748",
+    "cex_depth_plus_minus_2pct_usd": "217387.20",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "26.6",
+    "sell_impact_250k_bps": "234.9",
+    "sell_impact_1m_bps": "2022.0",
+    "executable_liquidity_ratio_250k": "0.9765"
+  },
+  "metadata": {}
+}

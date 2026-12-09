@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-7ea98bd01b19",
+  "canonical_asset": {
+    "protocol_slug": "maker-sky",
+    "chain_id": "eip155:1",
+    "token_address": "0x9f8F72aA9304c8B593d555F12eF6589cC3A579A2",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AMKRUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:33Z",
+  "observed_at_utc": "2026-12-09T04:49:35.761499Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "f690eb94967181020943fdc514dc09813dfe13ce00cf5f9b9874b8a6ddaf8e3e",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "846669.00",
+    "fees_30d_usd": "26811218.00",
+    "annualized_fees_usd": "321734616.00"
+  },
+  "metadata": {}
+}

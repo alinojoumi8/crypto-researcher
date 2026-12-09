@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-66dadf88e09f",
+  "canonical_asset": {
+    "protocol_slug": "movement-move",
+    "chain_id": "eip155:1",
+    "token_address": "0x3073f7aAA4DB83f95e9FFf17424F71D4751a3073",
+    "decimals": 8,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AMOVEUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:50:05Z",
+  "observed_at_utc": "2026-12-09T04:50:06.498286Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "a0370172a639db37b9e6c3a4e42e6eca9550df397f0671e21ed0af37dfef9ac4",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "0.00",
+    "fees_30d_usd": "1.70",
+    "annualized_fees_usd": "20.40"
+  },
+  "metadata": {}
+}

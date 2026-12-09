@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-1a62ab309d4d",
+  "canonical_asset": {
+    "protocol_slug": "maker-sky",
+    "chain_id": "eip155:1",
+    "token_address": "0x9f8F72aA9304c8B593d555F12eF6589cC3A579A2",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AMKRUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:33Z",
+  "observed_at_utc": "2026-12-09T04:49:34.883462Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "6f80e7f278ce25a2e17f33613969c2cd6e81151117df92e28c1c39c8f6c8311b",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "4549833585.88",
+    "net_deduplicated_tvl_usd": "3849008043.03",
+    "excluded_double_or_borrowed_tvl_usd": "700825542.86",
+    "excluded_tvl_pct": "15.4"
+  },
+  "metadata": {}
+}

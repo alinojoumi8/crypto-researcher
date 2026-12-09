@@ -1,0 +1,38 @@
+{
+  "receipt_id": "E-08ba1adbe365",
+  "canonical_asset": {
+    "protocol_slug": "drift",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ADRIFTUSDT&tf=4h"
+  },
+  "verifier_name": "solana_mint_authority_audit.py",
+  "script_sha256": "461b88988e24c898a5ea5a771a09e2cceedf2915ee8b9048ceb84428e7dcde69",
+  "source_id": "solana_jsonrpc:mainnet.helius-rpc.com",
+  "block_or_bar_ts": "slot:479267628",
+  "observed_at_utc": "2026-12-09T04:49:53.669902Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "7082ca697551f111e91debf1272476df4a7e9c05fbb313423e25bad60bd00564",
+  "replay_command": null,
+  "extracted_metrics": {
+    "solana_slot": "479267628",
+    "is_token_2022": "false",
+    "mint_authority_active": "false",
+    "freeze_authority_active": "false",
+    "extension_count": "0",
+    "live_decimals": "6"
+  },
+  "metadata": {
+    "slot": "479267628",
+    "mint": "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
+    "owner_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "is_token_2022": false,
+    "decimals": 6,
+    "mint_authority": null,
+    "freeze_authority": null,
+    "extensions": []
+  }
+}

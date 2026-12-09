@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-264480d4d705",
+  "canonical_asset": {
+    "protocol_slug": "raydium",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ARAYUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:51Z",
+  "observed_at_utc": "2026-12-09T04:49:55.521481Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "1e7666fe379bdfe8c9abc00c1089aeb9d55db9ace9200d6edf82e077a64f4087",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "241611.00",
+    "fees_30d_usd": "9593236.00",
+    "annualized_fees_usd": "115118832.00"
+  },
+  "metadata": {}
+}

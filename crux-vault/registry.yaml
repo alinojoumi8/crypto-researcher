@@ -1,6 +1,6 @@
-# Crux v2 Canonical Protocol Registry (Phase 1 MVP — 15 Non-Cherry-Picked Protocols)
+# Crux v2 Canonical Protocol Registry (Phase 2 Full Watchlist — 50 Non-Cherry-Picked Protocols)
 # Gate V1.2: Every asset carries canonical (chain_id, checksum_address / Solana base58 mint).
-# Gate V5.2: Includes major EVM DeFi/L2, Solana incl. Token-2022, and distressed/high-risk benchmarks.
+# Gate V5.2: Includes major EVM DeFi/L2, Solana incl. Token-2022, stablecoin/wrapped controls, and distressed/high-risk benchmarks.
 
 schema_version: 1
 protocols:
@@ -257,3 +257,540 @@ protocols:
     tradoor_market: "binance-spot:USDCUSDT"
     cex_symbol: "USDC/USDT"
     expected_decimals: 6
+
+  # --- Phase 2 Expansion: Major EVM DeFi Blue Chips (12) ---
+  - slug: maker-sky
+    name: MakerDAO / Sky (MKR)
+    category: stablecoin_lending
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x9f8F72aA9304c8B593d555F12eF6589cC3A579A2"
+    proxy_contracts: []
+    defillama_slug: "sky-lending"
+    coingecko_id: "maker"
+    github_repo: "makerdao/dss"
+    snapshot_space: null
+    tradoor_market: "binance-perp:MKRUSDT"
+    cex_symbol: "MKR/USDT"
+    expected_decimals: 18
+
+  - slug: compound
+    name: Compound
+    category: lending
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xc00e94Cb662C3520282E6f5717214004A7f26888"
+    proxy_contracts: []
+    defillama_slug: "compound-finance"
+    coingecko_id: "compound-governance-token"
+    github_repo: "compound-finance/comet"
+    snapshot_space: "comp-vote.eth"
+    tradoor_market: "binance-perp:COMPUSDT"
+    cex_symbol: "COMP/USDT"
+    expected_decimals: 18
+
+  - slug: morpho
+    name: Morpho
+    category: lending
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x58D97B57BB95320F9a05dC918Aef65434969c2B2"
+    proxy_contracts: []
+    defillama_slug: "morpho"
+    coingecko_id: "morpho"
+    github_repo: "morpho-org/morpho-blue"
+    snapshot_space: "morpho.eth"
+    tradoor_market: "binance-perp:MORPHOUSDT"
+    cex_symbol: "MORPHO/USDT"
+    expected_decimals: 18
+
+  - slug: etherfi
+    name: ether.fi
+    category: restaking
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xFe0c30065B384F05761f15d0CC899D4F9F9Cc0eB"
+    proxy_contracts: []
+    defillama_slug: "ether.fi"
+    coingecko_id: "ether-fi"
+    github_repo: "etherfi-protocol/smart-contracts"
+    snapshot_space: "etherfi-dao.eth"
+    tradoor_market: "binance-perp:ETHFIUSDT"
+    cex_symbol: "ETHFI/USDT"
+    expected_decimals: 18
+    is_lst_lrt: true
+
+  - slug: rocket-pool
+    name: Rocket Pool
+    category: liquid_staking
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xD33526068D116cE69F19A9ee46F0bd304F21A51f"
+    proxy_contracts: []
+    defillama_slug: "rocket-pool"
+    coingecko_id: "rocket-pool"
+    github_repo: "rocket-pool/rocketpool"
+    snapshot_space: "rocketpool-dao.eth"
+    tradoor_market: "binance-perp:RPLUSDT"
+    cex_symbol: "RPL/USDT"
+    expected_decimals: 18
+    is_lst_lrt: true
+
+  - slug: chainlink
+    name: Chainlink
+    category: oracle_infra
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x514910771AF9Ca656af840dff83E8264EcF986CA"
+    proxy_contracts: []
+    defillama_slug: "chainlink"
+    coingecko_id: "chainlink"
+    github_repo: "smartcontractkit/chainlink"
+    snapshot_space: null
+    tradoor_market: "binance-perp:LINKUSDT"
+    cex_symbol: "LINK/USDT"
+    expected_decimals: 18
+
+  - slug: gmx
+    name: GMX
+    category: perp_dex
+    tier: major_evm
+    chain_id: "eip155:42161"
+    token_address: "0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a"
+    proxy_contracts: []
+    defillama_slug: "gmx"
+    coingecko_id: "gmx"
+    github_repo: "gmx-io/gmx-synthetics"
+    snapshot_space: "gmx.eth"
+    tradoor_market: "binance-perp:GMXUSDT"
+    cex_symbol: "GMX/USDT"
+    expected_decimals: 18
+
+  - slug: synthetix
+    name: Synthetix
+    category: perp_dex
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xC011a73ee8576Fb46F5E1c5751cA3B9Fe0af2a6F"
+    proxy_contracts: []
+    defillama_slug: "synthetix"
+    coingecko_id: "havven"
+    github_repo: "Synthetixio/synthetix-v3"
+    snapshot_space: "snxgov.eth"
+    tradoor_market: "binance-perp:SNXUSDT"
+    cex_symbol: "SNX/USDT"
+    expected_decimals: 18
+
+  - slug: yearn
+    name: Yearn Finance
+    category: yield
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x0bc529c00C6401aEF6D220BE8C6Ea1667F6Ad93e"
+    proxy_contracts: []
+    defillama_slug: "yearn-finance"
+    coingecko_id: "yearn-finance"
+    github_repo: "yearn/yearn-vaults-v3"
+    snapshot_space: "veyfi.eth"
+    tradoor_market: "binance-perp:YFIUSDT"
+    cex_symbol: "YFI/USDT"
+    expected_decimals: 18
+
+  - slug: balancer
+    name: Balancer
+    category: dex
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xba100000625a3754423978a60c9317c58a424e3D"
+    proxy_contracts: []
+    defillama_slug: "balancer"
+    coingecko_id: "balancer"
+    github_repo: "balancer/balancer-v3-monorepo"
+    snapshot_space: "balancer.eth"
+    tradoor_market: "binance-perp:BALUSDT"
+    cex_symbol: "BAL/USDT"
+    expected_decimals: 18
+
+  - slug: frax
+    name: Frax Finance (FXS)
+    category: stablecoin_defi
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x3432B6A60D23Ca0dFCa7761B7ab56459D9C964D0"
+    proxy_contracts: []
+    defillama_slug: "frax"
+    coingecko_id: "frax-share"
+    github_repo: "FraxFinance/frax-solidity"
+    snapshot_space: "frax.eth"
+    tradoor_market: "binance-perp:FXSUSDT"
+    cex_symbol: "FXS/USDT"
+    expected_decimals: 18
+
+  - slug: convex
+    name: Convex Finance
+    category: yield
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x4e3FBD56CD56c3e72c1403e103b45Db9da5B9D2B"
+    proxy_contracts: []
+    defillama_slug: "convex-finance"
+    coingecko_id: "convex-finance"
+    github_repo: "convex-eth/platform"
+    snapshot_space: "cvx.eth"
+    tradoor_market: "binance-perp:CVXUSDT"
+    cex_symbol: "CVX/USDT"
+    expected_decimals: 18
+
+  # --- Phase 2 Expansion: Major L2, Base/OP, RWA & DeFi Infra (8) ---
+  - slug: optimism
+    name: Optimism
+    category: l2
+    tier: major_evm
+    chain_id: "eip155:10"
+    token_address: "0x4200000000000000000000000000000000000042"
+    proxy_contracts: []
+    defillama_slug: "optimism"
+    coingecko_id: "optimism"
+    github_repo: "ethereum-optimism/optimism"
+    snapshot_space: "opcollective.eth"
+    tradoor_market: "binance-perp:OPUSDT"
+    cex_symbol: "OP/USDT"
+    expected_decimals: 18
+
+  - slug: aero-base
+    name: Aerodrome Finance
+    category: dex
+    tier: major_evm
+    chain_id: "eip155:8453"
+    token_address: "0x940181a94A35A4569E4529A3CDfB74e38FD98631"
+    proxy_contracts: []
+    defillama_slug: "aerodrome"
+    coingecko_id: "aerodrome-finance"
+    github_repo: "aerodrome-finance/contracts"
+    snapshot_space: null
+    tradoor_market: "binance-perp:AEROUSDT"
+    cex_symbol: "AERO/USDT"
+    expected_decimals: 18
+
+  - slug: ondo
+    name: Ondo Finance
+    category: rwa
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xfAbA6f8e4a5E8Ab82F62fe7C39859FA577269BE3"
+    proxy_contracts: []
+    defillama_slug: "ondo-finance"
+    coingecko_id: "ondo-finance"
+    github_repo: "ondoprotocol/ondo-protocol"
+    snapshot_space: null
+    tradoor_market: "binance-perp:ONDOUSDT"
+    cex_symbol: "ONDO/USDT"
+    expected_decimals: 18
+
+  - slug: fluid-instadapp
+    name: Fluid (Instadapp)
+    category: lending
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x6f40d4A6237C257fff2dB00FA0510DeEECd303eb"
+    proxy_contracts: []
+    defillama_slug: "fluid"
+    coingecko_id: "instadapp"
+    github_repo: "Instadapp/fluid-contracts-public"
+    snapshot_space: "instadapp-gov.eth"
+    tradoor_market: "binance-perp:FLUIDUSDT"
+    cex_symbol: "FLUID/USDT"
+    expected_decimals: 18
+
+  - slug: maple
+    name: Maple Finance (SYRUP)
+    category: rwa_lending
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x643C4E15d7d62Ad0aBeC4a9BD4b001aA3Ef52d66"
+    proxy_contracts: []
+    defillama_slug: "maple"
+    coingecko_id: "syrup"
+    github_repo: "maple-labs/maple-core-v2"
+    snapshot_space: null
+    tradoor_market: "binance-perp:SYRUPUSDT"
+    cex_symbol: "SYRUP/USDT"
+    expected_decimals: 18
+
+  - slug: cow-protocol
+    name: CoW Protocol
+    category: dex_aggregator
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xDEf1CA1fb7FBcDC777520aa7f396b4E015F497aB"
+    proxy_contracts: []
+    defillama_slug: "cowswap"
+    coingecko_id: "cow-protocol"
+    github_repo: "cowprotocol/services"
+    snapshot_space: "cow.eth"
+    tradoor_market: "binance-perp:COWUSDT"
+    cex_symbol: "COW/USDT"
+    expected_decimals: 18
+
+  - slug: 1inch
+    name: 1inch Network
+    category: dex_aggregator
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0x111111111117dC0aa78b770fA6A738034120C302"
+    proxy_contracts: []
+    defillama_slug: "1inch-network"
+    coingecko_id: "1inch"
+    github_repo: "1inch/limit-order-protocol"
+    snapshot_space: "1inch.eth"
+    tradoor_market: "binance-perp:1INCHUSDT"
+    cex_symbol: "1INCH/USDT"
+    expected_decimals: 18
+
+  - slug: ens
+    name: Ethereum Name Service
+    category: identity_infra
+    tier: major_evm
+    chain_id: "eip155:1"
+    token_address: "0xC18360217D8F7Ab5e7c516566761Ea12Ce7F9D72"
+    proxy_contracts: []
+    defillama_slug: "ens"
+    coingecko_id: "ethereum-name-service"
+    github_repo: "ensdomains/ens-contracts"
+    snapshot_space: "ens.eth"
+    tradoor_market: "binance-perp:ENSUSDT"
+    cex_symbol: "ENS/USDT"
+    expected_decimals: 18
+
+  # --- Phase 2 Expansion: Solana Ecosystem (7) ---
+  - slug: raydium
+    name: Raydium
+    category: dex
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"
+    proxy_contracts: []
+    defillama_slug: "raydium"
+    coingecko_id: "raydium"
+    github_repo: "raydium-io/raydium-clmm"
+    snapshot_space: null
+    tradoor_market: "binance-perp:RAYUSDT"
+    cex_symbol: "RAY/USDT"
+    expected_decimals: 6
+
+  - slug: drift
+    name: Drift Protocol
+    category: perp_dex
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7"
+    proxy_contracts: []
+    defillama_slug: "drift"
+    coingecko_id: "drift-protocol"
+    github_repo: "drift-labs/protocol-v2"
+    snapshot_space: null
+    tradoor_market: "binance-perp:DRIFTUSDT"
+    cex_symbol: "DRIFT/USDT"
+    expected_decimals: 6
+
+  - slug: orca
+    name: Orca
+    category: dex
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE"
+    proxy_contracts: []
+    defillama_slug: "orca"
+    coingecko_id: "orca"
+    github_repo: "orca-so/whirlpools"
+    snapshot_space: null
+    tradoor_market: "binance-perp:ORCAUSDT"
+    cex_symbol: "ORCA/USDT"
+    expected_decimals: 6
+
+  - slug: pyth
+    name: Pyth Network
+    category: oracle_infra
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3"
+    proxy_contracts: []
+    defillama_slug: "pyth-network"
+    coingecko_id: "pyth-network"
+    github_repo: "pyth-network/pyth-crosschain"
+    snapshot_space: null
+    tradoor_market: "binance-perp:PYTHUSDT"
+    cex_symbol: "PYTH/USDT"
+    expected_decimals: 6
+
+  - slug: marinade
+    name: Marinade Finance
+    category: liquid_staking
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "MNDEFzGvMt87ueuHvVU9VcTqsAP5b3fTGPsHuuPA5ey"
+    proxy_contracts: []
+    defillama_slug: "marinade"
+    coingecko_id: "marinade"
+    github_repo: "marinade-finance/liquid-staking-program"
+    snapshot_space: null
+    tradoor_market: "binance-spot:SOLUSDT"
+    cex_symbol: "MNDE/USDT"
+    expected_decimals: 9
+    is_lst_lrt: true
+
+  - slug: wormhole
+    name: Wormhole
+    category: bridge_infra
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ"
+    proxy_contracts: []
+    defillama_slug: "wormhole"
+    coingecko_id: "wormhole"
+    github_repo: "wormhole-foundation/wormhole"
+    snapshot_space: null
+    tradoor_market: "binance-perp:WUSDT"
+    cex_symbol: "W/USDT"
+    expected_decimals: 6
+
+  - slug: helium-hnt
+    name: Helium Network
+    category: depin
+    tier: solana
+    chain_id: "solana:mainnet-beta"
+    token_address: "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux"
+    proxy_contracts: []
+    defillama_slug: "helium-network"
+    coingecko_id: "helium"
+    github_repo: "helium/helium-program-library"
+    snapshot_space: null
+    tradoor_market: "binance-perp:HNTUSDT"
+    cex_symbol: "HNT/USDT"
+    expected_decimals: 8
+
+  # --- Phase 2 Expansion: Stablecoin, Wrapped & Custodial Benchmarks (4) ---
+  - slug: usdt-ethereum
+    name: Tether USD (Non-Standard 6-Decimal Benchmark)
+    category: stablecoin_control
+    tier: control_benchmark
+    chain_id: "eip155:1"
+    token_address: "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+    proxy_contracts: []
+    defillama_slug: "tether"
+    coingecko_id: "tether"
+    github_repo: null
+    snapshot_space: null
+    tradoor_market: "binance-spot:USDCUSDT"
+    cex_symbol: "USDC/USDT"
+    expected_decimals: 6
+
+  - slug: wbtc-ethereum
+    name: Wrapped Bitcoin (8-Decimal Custodial Benchmark)
+    category: wrapped_btc
+    tier: control_benchmark
+    chain_id: "eip155:1"
+    token_address: "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"
+    proxy_contracts: []
+    defillama_slug: "wbtc"
+    coingecko_id: "wrapped-bitcoin"
+    github_repo: "WrappedBTC/bitcoin-token-smart-contracts"
+    snapshot_space: null
+    tradoor_market: "binance-spot:WBTCUSDT"
+    cex_symbol: "WBTC/USDT"
+    expected_decimals: 8
+
+  - slug: dai-ethereum
+    name: Dai Stablecoin
+    category: stablecoin_defi
+    tier: control_benchmark
+    chain_id: "eip155:1"
+    token_address: "0x6B175474E89094C44Da98b954EedeAC495271d0F"
+    proxy_contracts: []
+    defillama_slug: "sky-lending"
+    coingecko_id: "dai"
+    github_repo: "makerdao/dss"
+    snapshot_space: null
+    tradoor_market: "binance-spot:DAIUSDT"
+    cex_symbol: "DAI/USDT"
+    expected_decimals: 18
+
+  - slug: cbeth-coinbase
+    name: Coinbase Wrapped Staked ETH (Centralized LST Proxy)
+    category: liquid_staking
+    tier: control_benchmark
+    chain_id: "eip155:1"
+    token_address: "0xBe9895146f7AF43049ca1c1AE358B0541Ea49704"
+    proxy_contracts:
+      - label: "cbETH Upgradeable Proxy"
+        chain_id: "eip155:1"
+        address: "0xBe9895146f7AF43049ca1c1AE358B0541Ea49704"
+    defillama_slug: "coinbase-wrapped-staked-eth"
+    coingecko_id: "coinbase-wrapped-staked-eth"
+    github_repo: null
+    snapshot_space: null
+    tradoor_market: "binance-spot:ETHUSDT"
+    cex_symbol: "ETH/USDT"
+    expected_decimals: 18
+    is_lst_lrt: true
+
+  # --- Phase 2 Expansion: High-Complexity / Distressed / Controversial Benchmarks (4) ---
+  - slug: movement-move
+    name: Movement (Post-Listing Governance Benchmark)
+    category: l2_benchmark
+    tier: distressed_benchmark
+    chain_id: "eip155:1"
+    token_address: "0x3073f7aAA4DB83f95e9FFf17424F71D4751a3073"
+    proxy_contracts: []
+    defillama_slug: "movement"
+    coingecko_id: "movement"
+    github_repo: "movementlabsxyz/movement"
+    snapshot_space: null
+    tradoor_market: "binance-perp:MOVEUSDT"
+    cex_symbol: "MOVE/USDT"
+    expected_decimals: 8
+
+  - slug: dydx-eth
+    name: dYdX (Bridge Migration Benchmark)
+    category: perp_dex
+    tier: high_complexity
+    chain_id: "eip155:1"
+    token_address: "0x92D6C1e31e14520e676a687F0a93788B716BEff5"
+    proxy_contracts: []
+    defillama_slug: "dydx"
+    coingecko_id: "dydx"
+    github_repo: "dydxprotocol/v4-chain"
+    snapshot_space: null
+    tradoor_market: "binance-perp:DYDXUSDT"
+    cex_symbol: "DYDX/USDT"
+    expected_decimals: 18
+
+  - slug: blur
+    name: Blur (Unlock & Incentive Decay Benchmark)
+    category: nft_dex
+    tier: distressed_benchmark
+    chain_id: "eip155:1"
+    token_address: "0x5283D291DBCF85356A21bA090E6db59121208b44"
+    proxy_contracts: []
+    defillama_slug: "blur"
+    coingecko_id: "blur"
+    github_repo: null
+    snapshot_space: null
+    tradoor_market: "binance-perp:BLURUSDT"
+    cex_symbol: "BLUR/USDT"
+    expected_decimals: 18
+
+  - slug: sushi
+    name: SushiSwap (Multi-Cycle Governance Benchmark)
+    category: dex
+    tier: distressed_benchmark
+    chain_id: "eip155:1"
+    token_address: "0x6B3595068778DD592e39A122f4f5a5cF09C90fE2"
+    proxy_contracts: []
+    defillama_slug: "sushiswap"
+    coingecko_id: "sushi"
+    github_repo: "sushiswap/sushiswap"
+    snapshot_space: "sushigov.eth"
+    tradoor_market: "binance-perp:SUSHIUSDT"
+    cex_symbol: "SUSHI/USDT"
+    expected_decimals: 18

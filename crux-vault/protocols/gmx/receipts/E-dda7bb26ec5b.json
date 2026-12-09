@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-dda7bb26ec5b",
+  "canonical_asset": {
+    "protocol_slug": "gmx",
+    "chain_id": "eip155:42161",
+    "token_address": "0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AGMXUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:35Z",
+  "observed_at_utc": "2026-12-09T04:49:39.231246Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "e9d35b4cc80228620ca92e83f12601fbfb8d9556d1bcd4b19fcd5d29560e049c",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "94244.00",
+    "fees_30d_usd": "3884700.00",
+    "annualized_fees_usd": "46616400.00"
+  },
+  "metadata": {}
+}

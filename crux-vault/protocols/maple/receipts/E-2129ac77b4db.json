@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-2129ac77b4db",
+  "canonical_asset": {
+    "protocol_slug": "maple",
+    "chain_id": "eip155:1",
+    "token_address": "0x643C4E15d7d62Ad0aBeC4a9BD4b001aA3Ef52d66",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ASYRUPUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:47Z",
+  "observed_at_utc": "2026-12-09T04:49:49.397334Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "b4a81c2ad5f379e2009c0c84c56cd9f0962dfceec8eeaac1afd18f5898085331",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "5886.00",
+    "fees_30d_usd": "9731670.00",
+    "annualized_fees_usd": "116780040.00"
+  },
+  "metadata": {}
+}

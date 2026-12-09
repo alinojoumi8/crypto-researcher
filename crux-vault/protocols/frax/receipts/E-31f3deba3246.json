@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-31f3deba3246",
+  "canonical_asset": {
+    "protocol_slug": "frax",
+    "chain_id": "eip155:1",
+    "token_address": "0x3432B6A60D23Ca0dFCa7761B7ab56459D9C964D0",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AFXSUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:40Z",
+  "observed_at_utc": "2026-12-09T04:49:43.238342Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "85ebdb3d0bdabeba483eb90da8fa09de8445aafcc86c415ef4a6638a68ca2973",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "175.00",
+    "fees_30d_usd": "25164.23",
+    "annualized_fees_usd": "301970.76"
+  },
+  "metadata": {}
+}

@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-9309ab0f036b",
+  "canonical_asset": {
+    "protocol_slug": "orca",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AORCAUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:55Z",
+  "observed_at_utc": "2026-12-09T04:50:00.668075Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "10dcb44aaf8a0980836b01746b04fbb27342935c62de6c89576fa1f8ce75ff59",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "140632.00",
+    "fees_30d_usd": "5266477.00",
+    "annualized_fees_usd": "63197724.00"
+  },
+  "metadata": {}
+}

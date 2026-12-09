@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-38acf32d61ed",
+  "canonical_asset": {
+    "protocol_slug": "drift",
+    "chain_id": "solana:mainnet-beta",
+    "token_address": "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ADRIFTUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-09T04:49:53Z",
+  "observed_at_utc": "2026-12-09T04:49:55.500790Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "3ec0cf472e4e3e6bb91e832ce080d94c07f59c630be30acd6d13b3334439261c",
+  "replay_command": null,
+  "extracted_metrics": {
+    "gross_tvl_usd": "126607585.00",
+    "net_deduplicated_tvl_usd": "126607585.00",
+    "excluded_double_or_borrowed_tvl_usd": "0.00",
+    "excluded_tvl_pct": "0.0"
+  },
+  "metadata": {}
+}

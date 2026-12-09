@@ -1,0 +1,25 @@
+{
+  "receipt_id": "E-b16f01976b6c",
+  "canonical_asset": {
+    "protocol_slug": "etherfi",
+    "chain_id": "eip155:1",
+    "token_address": "0xFe0c30065B384F05761f15d0CC899D4F9F9Cc0eB",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AETHFIUSDT&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "1213bb6368bb40a9d2b885dcf937e2c356ca8790354d0ba7d1a006035388ca45",
+  "source_id": "snapshot_graphql:etherfi-dao.eth",
+  "block_or_bar_ts": "2026-12-09T04:49:33Z",
+  "observed_at_utc": "2026-12-09T04:49:34.465157Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "5932fbe282b48bc86e7ac23dc2199b262983e251fed6d366d5e69092df779bce",
+  "replay_command": null,
+  "extracted_metrics": {
+    "recent_proposals_checked": "5",
+    "latest_proposal_votes": "80"
+  },
+  "metadata": {}
+}

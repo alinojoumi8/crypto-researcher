@@ -40,9 +40,9 @@ from crux.verifiers.exit_liquidity_audit import (
 from crux.verifiers.protocol_economics_audit import deduplicate_tvl_breakdown
 
 
-def test_registry_loads_15_canonical_protocols() -> None:
+def test_registry_loads_50_canonical_protocols() -> None:
     reg = load_registry(Path("crux-vault"))
-    assert len(reg) == 15
+    assert len(reg) == 50
     assert "aave" in reg and "pyusd-solana" in reg and "mantra-om" in reg
     for slug, entry in reg.items():
         asset = entry.to_canonical_asset()

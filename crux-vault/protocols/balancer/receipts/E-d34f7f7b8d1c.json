@@ -1,0 +1,22 @@
+{
+  "receipt_id": "E-d34f7f7b8d1c",
+  "canonical_asset": {
+    "protocol_slug": "balancer",
+    "chain_id": "eip155:1",
+    "token_address": "0xba100000625a3754423978a60c9317c58a424e3D",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ABALUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "exit_liquidity_error",
+  "block_or_bar_ts": "2026-12-09T04:49:50Z",
+  "observed_at_utc": "2026-12-09T04:49:50.382806Z",
+  "freshness_ttl_sec": 3600,
+  "status": "UNVERIFIED",
+  "failure_reason": "Exit liquidity probe failed: IndexError: list index out of range",
+  "raw_payload_sha256": "db56051aa80343c8d6d8d572d7b1fee871b3df86a4a0365e01c7d13fba2d09e7",
+  "replay_command": null,
+  "extracted_metrics": {},
+  "metadata": {}
+}

@@ -1,0 +1,26 @@
+{
+  "receipt_id": "E-b16ccecee8d8",
+  "canonical_asset": {
+    "protocol_slug": "synthetix",
+    "chain_id": "eip155:1",
+    "token_address": "0xC011a73ee8576Fb46F5E1c5751cA3B9Fe0af2a6F",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ASNXUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "66b49a6a080d26fee49be92a26ea7dee3ff962bff3a379937fc93443c59d7387",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-09T04:49:36Z",
+  "observed_at_utc": "2026-12-09T04:49:37.842119Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "f1e72c9624cd56800a46ff797f7fb484e210960e9bba3796adee05759ee18f9b",
+  "replay_command": null,
+  "extracted_metrics": {
+    "fees_24h_usd": "93.00",
+    "fees_30d_usd": "5266.00",
+    "annualized_fees_usd": "63192.00"
+  },
+  "metadata": {}
+}

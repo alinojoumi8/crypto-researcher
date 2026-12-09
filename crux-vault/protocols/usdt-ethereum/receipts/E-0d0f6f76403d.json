@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-0d0f6f76403d",
+  "canonical_asset": {
+    "protocol_slug": "usdt-ethereum",
+    "chain_id": "eip155:1",
+    "token_address": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+    "decimals": 6,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-spot%3AUSDCUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:USDCUSDT",
+  "block_or_bar_ts": "2026-12-09T04:50:02Z",
+  "observed_at_utc": "2026-12-09T04:50:02.629806Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "a9844e0fa34bd253540dc201fba3e91365857f388ec72d7852d2f1206c1b9357",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "1.0007",
+    "cex_depth_plus_minus_2pct_usd": "66969444.85",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "0.0",
+    "sell_impact_250k_bps": "0.0",
+    "sell_impact_1m_bps": "0.0",
+    "executable_liquidity_ratio_250k": "1.0000"
+  },
+  "metadata": {}
+}

@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-5616e2573af8",
+  "canonical_asset": {
+    "protocol_slug": "dydx-eth",
+    "chain_id": "eip155:1",
+    "token_address": "0x92D6C1e31e14520e676a687F0a93788B716BEff5",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ADYDXUSDT&tf=4h"
+  },
+  "verifier_name": "exit_liquidity_audit.py",
+  "script_sha256": "7b6c4f4cf724f830a50481706582ca96e997f76987bd64ebf8ab23ae17262237",
+  "source_id": "binance_depth:DYDXUSDT",
+  "block_or_bar_ts": "2026-12-09T04:50:05Z",
+  "observed_at_utc": "2026-12-09T04:50:06.130384Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "9d6afda56832d84a2540e668ca8312e310452aaf563f701db30e0565898495de",
+  "replay_command": null,
+  "extracted_metrics": {
+    "mid_price_usd": "0.0528",
+    "cex_depth_plus_minus_2pct_usd": "81048.22",
+    "elr_probe_size_usd": "250000",
+    "sell_impact_50k_bps": "245.5",
+    "sell_impact_250k_bps": "BOOK_EXHAUSTED",
+    "sell_impact_1m_bps": "BOOK_EXHAUSTED",
+    "executable_liquidity_ratio_250k": "0.0000"
+  },
+  "metadata": {}
+}

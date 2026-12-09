@@ -1,0 +1,25 @@
+{
+  "receipt_id": "E-c603f46fca93",
+  "canonical_asset": {
+    "protocol_slug": "synthetix",
+    "chain_id": "eip155:1",
+    "token_address": "0xC011a73ee8576Fb46F5E1c5751cA3B9Fe0af2a6F",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3ASNXUSDT&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "1213bb6368bb40a9d2b885dcf937e2c356ca8790354d0ba7d1a006035388ca45",
+  "source_id": "snapshot_graphql:snxgov.eth",
+  "block_or_bar_ts": "2026-12-09T04:49:38Z",
+  "observed_at_utc": "2026-12-09T04:49:38.688082Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "8ad46da919e715c7104d07ccf9148f2f2e17fd6575ec649042d16a57d1787c71",
+  "replay_command": null,
+  "extracted_metrics": {
+    "recent_proposals_checked": "5",
+    "latest_proposal_votes": "4"
+  },
+  "metadata": {}
+}
