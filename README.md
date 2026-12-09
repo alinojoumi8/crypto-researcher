@@ -16,9 +16,12 @@ uv sync --extra dev
 # 2. List all 50 canonical protocols in crux-vault/registry.yaml
 uv run crux list
 
-# 3. Run a live deterministic forensic audit (Gate D2 enforced + Tradoor chart link)
-uv run crux audit aave --llm
+# 3. Run a keyless live deterministic forensic audit (Gate D2 enforced + Tradoor chart link)
+uv run crux audit aave
 uv run crux audit pyusd-solana
+
+# Optional: include Venice AI forensic synthesis (requires VENICE_API_KEY in .env)
+uv run crux audit aave --llm
 
 # 4. Verify all 50 vault dossiers against saved SHA-256 receipts (Universal Gate D2)
 uv run crux verify-vault
@@ -52,11 +55,11 @@ uv run crux dashboard --host 127.0.0.1 --port 8080
 
 ## Hardened Air-Gapped Docker Sandbox (Gates `V3.1`, `V3.3`)
 
-Run the Read-Only Data Proxy and physically air-gapped `--network=internal` sandbox self-test (proves zero leaked secret/RPC env vars, kernel `ST_RDONLY`/`EROFS` read-only `/vault` and `/app`, blocked direct internet egress, `403` write-RPC & SSRF blocks, and live proxy SHA-256 verification):
+Run the Read-Only Data Proxy and `--network=internal` sandbox self-test (checks monitored secret/RPC env vars are absent from the sandbox, kernel `ST_RDONLY`/`EROFS` read-only `/vault` and `/app`, failed direct egress probe to `api.llama.fi` on the internal bridge, `403` write-RPC & SSRF blocks, and a live proxy `VERIFIED` response carrying a 64-character `raw_payload_sha256`):
 
 ```powershell
-# 1. Create local .env from template (all paid/push keys are optional; keyless public RPC/API fallbacks work out of the box)
-Copy-Item .env.example .env   # or: cp .env.example .env
+# 1. Create local .env from template only if missing (preserves existing keys; paid/push keys are optional)
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # macOS/Linux: [ -f .env ] || cp .env.example .env
 
 # 2. Build & run the Read-Only Data Proxy + isolated sandbox self-test
 docker compose -f docker/docker-compose.yml build data-proxy sandbox
