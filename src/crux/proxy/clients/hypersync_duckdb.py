@@ -147,45 +147,97 @@ async def query_hypersync_erc20_transfers(
         query_body["to_block"] = to_block
 
     host = endpoint.split("//", 1)[1].split("/", 1)[0]
+    raw_logs: list[dict[str, Any]] = []
+    page_hashes: list[str] = []
+    cursor_block = from_block
+    archive_height: int | None = None
+    max_pages = 20
+    complete = False
+
     try:
-        resp = await proxy_aware_post(
-            endpoint,
-            allow_hosts={host},
-            json_body=query_body,
-            headers=headers,
-            timeout_s=15.0,
-        )
-        if resp.status_code != 200 or not isinstance(resp.data, dict) or not isinstance(resp.data.get("data"), list):
-            rid, psha = EvidenceReceipt.make_receipt_id(resp.content or b"{}", "hypersync_duckdb.py", now_iso)
+        for _ in range(max_pages):
+            page_query = dict(query_body)
+            page_query["from_block"] = cursor_block
+            resp = await proxy_aware_post(
+                endpoint,
+                allow_hosts={host},
+                json_body=page_query,
+                headers=headers,
+                timeout_s=15.0,
+            )
+            if resp.status_code != 200 or not isinstance(resp.data, dict) or not isinstance(resp.data.get("data"), list):
+                rid, psha = EvidenceReceipt.make_receipt_id(resp.content or b"{}", "hypersync_duckdb.py", now_iso)
+                return EvidenceReceipt(
+                    receipt_id=rid,
+                    canonical_asset=asset,
+                    verifier_name="hypersync_duckdb.py",
+                    script_sha256=_SCRIPT_SHA,
+                    source_id=f"hypersync:{host}",
+                    block_or_bar_ts=now_iso,
+                    status=EvidenceStatus.UNVERIFIED,
+                    failure_reason=f"Envio HyperSync returned HTTP {resp.status_code} or missing data batches",
+                    raw_payload_sha256=psha,
+                )
+
+            page_hashes.append(hashlib.sha256(resp.content).hexdigest())
+            for batch in resp.data["data"]:
+                for lg in batch.get("logs") or []:
+                    topics = lg.get("topics")
+                    if not isinstance(topics, list) or not topics:
+                        topics = [lg.get(f"topic{i}") for i in range(3) if lg.get(f"topic{i}")]
+                    raw_logs.append(
+                        {
+                            "block_number": lg.get("block_number", 0),
+                            "topics": topics,
+                            "data": lg.get("data", "0x0"),
+                        }
+                    )
+
+            raw_ah = resp.data.get("archive_height")
+            if isinstance(raw_ah, int):
+                archive_height = raw_ah
+            next_block = resp.data.get("next_block")
+            target_end = to_block if to_block is not None else archive_height
+            if isinstance(next_block, int) and target_end is not None and next_block >= target_end:
+                complete = True
+                break
+            if not isinstance(next_block, int) or next_block <= cursor_block:
+                break
+            cursor_block = next_block
+
+        combined_payload = json.dumps(
+            {
+                "from_block": from_block,
+                "to_block": to_block,
+                "archive_height": archive_height,
+                "pages": len(page_hashes),
+                "page_hashes": page_hashes,
+                "complete": complete,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+
+        if not complete:
+            rid, psha = EvidenceReceipt.make_receipt_id(combined_payload, "hypersync_duckdb.py", now_iso)
             return EvidenceReceipt(
                 receipt_id=rid,
                 canonical_asset=asset,
                 verifier_name="hypersync_duckdb.py",
                 script_sha256=_SCRIPT_SHA,
-                source_id=f"hypersync:{host}",
+                source_id=f"hypersync_duckdb:{host}",
                 block_or_bar_ts=now_iso,
                 status=EvidenceStatus.UNVERIFIED,
-                failure_reason=f"Envio HyperSync returned HTTP {resp.status_code} or missing data batches",
+                failure_reason=(
+                    f"Incomplete Envio HyperSync transfer window coverage after {len(page_hashes)} pages "
+                    f"(reached block {cursor_block}, target {to_block or archive_height}) — fail-closed"
+                ),
                 raw_payload_sha256=psha,
             )
 
-        raw_logs: list[dict[str, Any]] = []
-        for batch in resp.data["data"]:
-            for lg in batch.get("logs") or []:
-                topics = lg.get("topics")
-                if not isinstance(topics, list) or not topics:
-                    topics = [lg.get(f"topic{i}") for i in range(3) if lg.get(f"topic{i}")]
-                raw_logs.append(
-                    {
-                        "block_number": lg.get("block_number", 0),
-                        "topics": topics,
-                        "data": lg.get("data", "0x0"),
-                    }
-                )
-
         metrics = aggregate_transfers_in_duckdb(logs=raw_logs, decimals=decimals, watched_address=watched_address)
-        metrics["archive_height"] = str(resp.data.get("archive_height") or to_block or from_block)
-        rid, psha = EvidenceReceipt.make_receipt_id(resp.content, "hypersync_duckdb.py", metrics["archive_height"])
+        metrics["archive_height"] = str(archive_height or to_block or from_block)
+        metrics["pages_fetched"] = str(len(page_hashes))
+        rid, psha = EvidenceReceipt.make_receipt_id(combined_payload, "hypersync_duckdb.py", metrics["archive_height"])
         return EvidenceReceipt(
             receipt_id=rid,
             canonical_asset=asset,

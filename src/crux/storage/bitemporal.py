@@ -98,11 +98,16 @@ class BiTemporalStore:
                     prompt_tokens INTEGER NOT NULL DEFAULT 0,
                     completion_tokens INTEGER NOT NULL DEFAULT 0,
                     estimated_cost_usd REAL NOT NULL DEFAULT 0.0,
+                    reserved_cost_usd REAL NOT NULL DEFAULT 0.0,
                     calls_count INTEGER NOT NULL DEFAULT 0,
                     hard_cap_usd REAL NOT NULL DEFAULT 10.0
                 );
                 """
             )
+            # Non-destructive schema migration for existing runtime DBs created before reserved_cost_usd
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(budget_ledger)").fetchall()}
+            if "reserved_cost_usd" not in cols:
+                conn.execute("ALTER TABLE budget_ledger ADD COLUMN reserved_cost_usd REAL NOT NULL DEFAULT 0.0;")
 
     def upsert_receipt(self, rcpt: EvidenceReceipt) -> None:
         with self._connect() as conn:
@@ -344,7 +349,7 @@ class BiTemporalStore:
         return feed[:limit]
 
     def get_daily_budget(self, *, day_utc: str | None = None, default_cap_usd: float = 10.0) -> dict[str, object]:
-        """Return today's LLM token/USD spend and hard cap from budget_ledger (Gate V6.1)."""
+        """Return today's LLM token/USD spend, in-flight reservations, and hard cap (Gate V6.1)."""
         day = day_utc or datetime.now(timezone.utc).strftime("%Y-%m-%d")
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM budget_ledger WHERE day_utc = ?", (day,)).fetchone()
@@ -354,23 +359,135 @@ class BiTemporalStore:
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
                 "estimated_cost_usd": 0.0,
+                "reserved_cost_usd": 0.0,
                 "calls_count": 0,
                 "hard_cap_usd": round(float(default_cap_usd), 4),
                 "remaining_usd": round(float(default_cap_usd), 4),
                 "exceeded": False,
             }
         spent = float(row["estimated_cost_usd"])
+        reserved = float(row["reserved_cost_usd"]) if "reserved_cost_usd" in row.keys() else 0.0
         cap = float(row["hard_cap_usd"])
+        effective = spent + max(0.0, reserved)
         return {
             "day_utc": row["day_utc"],
             "prompt_tokens": int(row["prompt_tokens"]),
             "completion_tokens": int(row["completion_tokens"]),
             "estimated_cost_usd": round(spent, 6),
+            "reserved_cost_usd": round(max(0.0, reserved), 6),
             "calls_count": int(row["calls_count"]),
             "hard_cap_usd": round(cap, 4),
-            "remaining_usd": round(max(0.0, cap - spent), 6),
-            "exceeded": spent >= cap,
+            "remaining_usd": round(max(0.0, cap - effective), 6),
+            "exceeded": effective >= cap,
         }
+
+    def reserve_llm_budget(
+        self,
+        *,
+        projected_cost_usd: float,
+        hard_cap_usd: float = 10.0,
+        day_utc: str | None = None,
+    ) -> tuple[str, float]:
+        """Atomically reserve projected LLM cost via BEGIN IMMEDIATE before sending HTTP request.
+
+        Returns `(day_utc, reserved_amount)` on success, or raises `PermissionError` if the
+        projected cost plus already-spent and in-flight reserved amounts would exceed `hard_cap_usd`.
+        """
+        day = day_utc or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        req_cost = max(0.0, float(projected_cost_usd))
+        cap_in = float(hard_cap_usd)
+        conn = self._connect()
+        conn.isolation_level = None
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT * FROM budget_ledger WHERE day_utc = ?", (day,)).fetchone()
+            if row is None:
+                if req_cost > cap_in or cap_in <= 0.0:
+                    conn.execute("ROLLBACK")
+                    raise PermissionError(
+                        f"Daily LLM budget cap reached ($0.0000 + projected ${req_cost:.4f} > ${cap_in:.2f} UTC)"
+                    )
+                conn.execute(
+                    """
+                    INSERT INTO budget_ledger
+                    (day_utc, prompt_tokens, completion_tokens, estimated_cost_usd, reserved_cost_usd, calls_count, hard_cap_usd)
+                    VALUES (?, 0, 0, 0.0, ?, 0, ?)
+                    """,
+                    (day, req_cost, cap_in),
+                )
+            else:
+                spent = float(row["estimated_cost_usd"])
+                reserved = max(0.0, float(row["reserved_cost_usd"]))
+                effective_cap = min(float(row["hard_cap_usd"]), cap_in)
+                if spent + reserved >= effective_cap or (spent + reserved + req_cost) > effective_cap:
+                    conn.execute("ROLLBACK")
+                    raise PermissionError(
+                        f"Daily LLM budget cap reached "
+                        f"(${spent + reserved:.4f} committed/in-flight + ${req_cost:.4f} > ${effective_cap:.2f} UTC)"
+                    )
+                conn.execute(
+                    """
+                    UPDATE budget_ledger
+                    SET reserved_cost_usd = reserved_cost_usd + ?,
+                        hard_cap_usd = MIN(hard_cap_usd, ?)
+                    WHERE day_utc = ?
+                    """,
+                    (req_cost, cap_in, day),
+                )
+            conn.execute("COMMIT")
+            return day, req_cost
+        except Exception:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def reconcile_llm_budget(
+        self,
+        *,
+        day_utc: str,
+        reserved_cost_usd: float,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        actual_cost_usd: float = 0.0,
+        hard_cap_usd: float = 10.0,
+        count_call: bool = True,
+    ) -> dict[str, object]:
+        """Release an in-flight reservation and record actual LLM spend atomically."""
+        conn = self._connect()
+        conn.isolation_level = None
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """
+                UPDATE budget_ledger
+                SET reserved_cost_usd = MAX(0.0, reserved_cost_usd - ?),
+                    prompt_tokens = prompt_tokens + ?,
+                    completion_tokens = completion_tokens + ?,
+                    estimated_cost_usd = estimated_cost_usd + ?,
+                    calls_count = calls_count + ?,
+                    hard_cap_usd = MIN(hard_cap_usd, ?)
+                WHERE day_utc = ?
+                """,
+                (
+                    max(0.0, float(reserved_cost_usd)),
+                    int(prompt_tokens),
+                    int(completion_tokens),
+                    max(0.0, float(actual_cost_usd)),
+                    1 if count_call else 0,
+                    float(hard_cap_usd),
+                    day_utc,
+                ),
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+        return self.get_daily_budget(day_utc=day_utc, default_cap_usd=hard_cap_usd)
 
     def record_llm_spend(
         self,

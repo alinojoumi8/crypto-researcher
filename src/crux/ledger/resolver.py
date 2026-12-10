@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -73,6 +74,54 @@ class ResolutionPreview:
 
 def _fallback_asset(protocol_slug: str, chain_id: str = "market:oracle") -> CanonicalAsset:
     return CanonicalAsset(protocol_slug=protocol_slug, chain_id=chain_id, token_address=f"native:{protocol_slug}")
+
+
+def classify_snapshot_outcome(
+    *,
+    choices: list[str],
+    scores: list[float],
+    quorum: float,
+    scores_total: float | None = None,
+) -> tuple[str | None, str]:
+    """Deterministically classify a closed Snapshot proposal using whole-word token matching (fail-closed)."""
+    total = float(scores_total) if scores_total is not None else float(sum(scores))
+    if not scores or total < quorum:
+        return "DEFEATED", "quorum_not_met"
+    top_idx = max(range(len(scores)), key=lambda i: scores[i])
+    top_choice = str(choices[top_idx]) if top_idx < len(choices) else ""
+    choice_tokens = set(re.findall(r"[a-z]+", top_choice.lower()))
+    reject_words = {
+        "against",
+        "no",
+        "reject",
+        "rejected",
+        "deny",
+        "nay",
+        "abstain",
+        "cancel",
+        "canceled",
+        "cancelled",
+        "none",
+    }
+    approve_words = {
+        "for",
+        "yes",
+        "approve",
+        "approved",
+        "yae",
+        "yea",
+        "pass",
+        "passed",
+        "accept",
+        "accepted",
+    }
+    is_reject = bool(choice_tokens & reject_words)
+    is_approve = bool(choice_tokens & approve_words)
+    if is_approve and not is_reject:
+        return "PASSED", top_choice
+    if is_reject and not is_approve:
+        return "DEFEATED", top_choice
+    return None, f"Ambiguous Snapshot winning choice {top_choice!r} — left unresolved (fail-closed)"
 
 
 async def _fetch_live_observation(
@@ -285,20 +334,18 @@ async def _fetch_live_observation(
             raw_state = str(prop.get("state") or "").lower()
             if raw_state != "closed":
                 return None, None, f"Snapshot proposal still {raw_state}"
-            choices = [str(c).lower() for c in (prop.get("choices") or [])]
+            choices = [str(c) for c in (prop.get("choices") or [])]
             scores = [float(s or 0) for s in (prop.get("scores") or [])]
             quorum = float(prop.get("quorum") or 0)
             total = float(prop.get("scores_total") or sum(scores))
-            mapped_state = "DEFEATED"
-            if scores and total >= quorum:
-                top_idx = max(range(len(scores)), key=lambda i: scores[i])
-                top_choice = choices[top_idx] if top_idx < len(choices) else ""
-                reject_words = ("against", "no", "reject", "deny", "nay", "abstain", "cancel", "none")
-                approve_words = ("for", "yes", "approve", "yae", "pass", "accept")
-                is_reject = any(k in top_choice for k in reject_words)
-                is_approve = any(k in top_choice for k in approve_words)
-                if not is_reject and (is_approve or top_idx == 0):
-                    mapped_state = "PASSED"
+            mapped_state, detail = classify_snapshot_outcome(
+                choices=choices,
+                scores=scores,
+                quorum=quorum,
+                scores_total=total,
+            )
+            if mapped_state is None:
+                return None, None, detail
             rid, psha = EvidenceReceipt.make_receipt_id(resp.content, "resolver.py:snapshot_gov", now_iso)
             rcpt = EvidenceReceipt(
                 receipt_id=rid,

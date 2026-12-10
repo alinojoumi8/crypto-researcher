@@ -388,8 +388,8 @@ async def deterministic_safe(req: SafeMultisigRequest) -> dict[str, Any]:
 async def deterministic_github(req: GitHubCommitsRequest) -> dict[str, Any]:
     """Proxy-authenticated public GitHub commits read (verifies repo is public before using GITHUB_TOKEN)."""
     base_headers = {"Accept": "application/vnd.github+json", "User-Agent": "crux-researcher/0.2"}
-    # Gate V3.1/V3.3: Verify repository is publicly accessible WITHOUT GITHUB_TOKEN first so a compromised
-    # sandbox can never use the operator's token to exfiltrate private repositories.
+    # Gate V3.1/V3.3: Require explicit unauthenticated proof that repository is public before attaching
+    # GITHUB_TOKEN so a sandbox caller can NEVER exfiltrate a private repository during an outage or rate limit.
     try:
         meta_resp = await safe_http_get(
             f"https://api.github.com/repos/{req.repo}",
@@ -397,14 +397,33 @@ async def deterministic_github(req: GitHubCommitsRequest) -> dict[str, Any]:
             headers=base_headers,
             timeout_s=10.0,
         )
-        if meta_resp.status_code == 200 and meta_resp.json().get("private") is True:
-            raise HTTPException(status_code=403, detail=f"Private GitHub repository blocked: {req.repo}")
-        if meta_resp.status_code == 404:
-            raise HTTPException(status_code=403, detail=f"Repository not publicly accessible: {req.repo}")
-    except HTTPException:
-        raise
-    except (ProxySecurityError, httpx.HTTPError):
-        pass
+    except ProxySecurityError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        return {
+            "status": "UNVERIFIED",
+            "http_status": 502,
+            "failure_reason": f"public_visibility_check_failed:{type(exc).__name__}",
+        }
+
+    if meta_resp.status_code == 404:
+        raise HTTPException(status_code=403, detail=f"Repository not publicly accessible: {req.repo}")
+    if meta_resp.status_code != 200:
+        return {
+            "status": "UNVERIFIED",
+            "http_status": meta_resp.status_code,
+            "failure_reason": f"public_visibility_unverified_http_{meta_resp.status_code}",
+        }
+    try:
+        meta_json = meta_resp.json()
+    except ValueError:
+        return {
+            "status": "UNVERIFIED",
+            "http_status": 502,
+            "failure_reason": "public_visibility_invalid_json",
+        }
+    if not isinstance(meta_json, dict) or meta_json.get("private") is not False:
+        raise HTTPException(status_code=403, detail=f"Private or non-public GitHub repository blocked: {req.repo}")
 
     headers = dict(base_headers)
     if tok := os.getenv("GITHUB_TOKEN", "").strip():

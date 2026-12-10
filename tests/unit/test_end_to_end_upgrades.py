@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from crux.dashboard.app import create_dashboard_app
 from crux.ledger.forecast_builder import build_forecast_contract, make_deterministic_contract_id
 from crux.ledger.oracle_templates import evaluate_oracle_template
+from crux.ledger.resolver import classify_snapshot_outcome
 from crux.ledger.scoring import ResolvedForecast, compute_calibration_report
 from crux.ledger.store import HashChainLedger
 from crux.llm import BudgetExceededError, chat_completion
@@ -104,19 +105,24 @@ def test_murphy_decomposition_revenue_ratio_and_ledger_mirror(tmp_path: Path) ->
     assert evaluate_oracle_template(tmpl, {"revenue_usd": "5000000", "fees_usd": "20000000"}) == 1
     assert evaluate_oracle_template(tmpl, {"revenue_usd": "1000000", "fees_usd": "20000000"}) == 0
 
-    # 2. Murphy calibration-vs-discrimination decomposition: Brier == Reliability - Resolution + Uncertainty
+    # 2. Exact Murphy (1973) calibration-vs-discrimination decomposition with intra-bin p variation
+    # Verifies Brier == Reliability - Resolution + Uncertainty even when 0.81 and 0.89 share the [0.8, 0.9) ECE bin!
     forecasts = [
-        ResolvedForecast("C1", "P1", "aave", Decimal("0.85"), Decimal("0.50"), 1),
-        ResolvedForecast("C2", "P1", "lido", Decimal("0.85"), Decimal("0.50"), 1),
+        ResolvedForecast("C1", "P1", "aave", Decimal("0.81"), Decimal("0.50"), 0),
+        ResolvedForecast("C2", "P1", "lido", Decimal("0.89"), Decimal("0.50"), 1),
         ResolvedForecast("C3", "P1", "uni", Decimal("0.15"), Decimal("0.50"), 0),
         ResolvedForecast("C4", "P1", "gmx", Decimal("0.15"), Decimal("0.50"), 0),
-        ResolvedForecast("C5", "P1", "pendle", Decimal("0.85"), Decimal("0.50"), 0),
+        ResolvedForecast("C5", "P1", "pendle", Decimal("0.85"), Decimal("0.50"), 1),
     ]
     rep = compute_calibration_report(forecasts)
-    # Within 10-bin grouping exact identity holds when all items in each bin share p_model
     reconstructed = rep.murphy_reliability - rep.murphy_resolution + rep.murphy_uncertainty
-    assert abs(rep.brier_model - reconstructed) <= Decimal("0.0005")
+    assert abs(rep.brier_model - reconstructed) <= Decimal("0.0002")
     assert rep.murphy_resolution > Decimal("0")
+
+    # Verify exact 2-point intra-bin case (0.81->0, 0.89->1): Brier == 0.3341 == REL - RES + UNC
+    rep2 = compute_calibration_report([forecasts[0], forecasts[1]])
+    assert rep2.brier_model == Decimal("0.3341")
+    assert (rep2.murphy_reliability - rep2.murphy_resolution + rep2.murphy_uncertainty) == Decimal("0.3341")
 
     # 3. HashChainLedger read-only mirror sync
     mirror_dir = tmp_path / "mirror"
@@ -174,12 +180,42 @@ async def test_daily_budget_ledger_fails_closed_when_cap_exceeded(tmp_path: Path
         )
 
 
+    # Also verify atomic pre-dispatch budget reservation blocks concurrent over-allocation
+    db_res = tmp_path / "budget_res.db"
+    res_store = BiTemporalStore(db_res)
+    day1, amt1 = res_store.reserve_llm_budget(projected_cost_usd=0.60, hard_cap_usd=1.00)
+    with pytest.raises(PermissionError, match="Daily LLM budget cap reached"):
+        res_store.reserve_llm_budget(projected_cost_usd=0.50, hard_cap_usd=1.00)
+    res_store.reconcile_llm_budget(
+        day_utc=day1,
+        reserved_cost_usd=amt1,
+        prompt_tokens=100,
+        completion_tokens=50,
+        actual_cost_usd=0.02,
+        hard_cap_usd=1.00,
+        count_call=True,
+    )
+    after = res_store.get_daily_budget(day_utc=day1, default_cap_usd=1.00)
+    assert after["reserved_cost_usd"] == 0.0
+    assert after["estimated_cost_usd"] == 0.02
+    assert after["exceeded"] is False
+
+
 def test_shadow_ratchet_live_auto_hook_factor_beta_gate_and_dashboard_tamper_handling(tmp_path: Path) -> None:
-    # 1. Shadow auto-hook + resolution
+    # 1. Shadow auto-hook: candidate WITHOUT declared calibration rule or explicit output is NEVER synthetically scored;
+    #    candidate WITH explicit candidate calibration parameter IS scored using its own rule.
     shadow = ShadowRatchetStore(tmp_path / "shadow.db")
+    plain_md = tmp_path / "plain_cand.md"
+    plain_md.write_text("# challenger without calibration rule", encoding="utf-8")
     cand_md = tmp_path / "cand.md"
-    cand_md.write_text("# challenger", encoding="utf-8")
+    cand_md.write_text("# challenger\nbaseline_shrinkage_alpha: 0.25\n", encoding="utf-8")
     t0 = datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc)
+    plain_cand = shadow.register_candidate(
+        candidate_id="cand-unconfigured",
+        parent_playbook="forensic-base.md",
+        candidate_path=plain_md,
+        created_at_utc=t0,
+    )
     cand = shadow.register_candidate(
         candidate_id="cand-live-1",
         parent_playbook="forensic-base.md",
@@ -194,6 +230,9 @@ def test_shadow_ratchet_live_auto_hook_factor_beta_gate_and_dashboard_tamper_han
         p_baseline=Decimal("0.80"),
     )
     assert len(recs) == 1
+    assert recs[0].candidate_id == cand.candidate_id
+    assert recs[0].p_challenger == Decimal("0.8600")
+    assert len(shadow.get_resolved_pairs(plain_cand.candidate_id)) == 0
     assert shadow.resolve_matching_observations(forecast_key="CRUX-2026-12-1001:P1", outcome=1) == 1
     assert len(shadow.get_resolved_pairs(cand.candidate_id)) == 1
 
@@ -265,3 +304,30 @@ def test_shadow_ratchet_live_auto_hook_factor_beta_gate_and_dashboard_tamper_han
     assert r_eval.status_code == 200
     assert r_eval.json()["approved_for_human_pr"] is False
     assert r_eval.json()["n_resolved"] == 1
+
+
+def test_snapshot_whole_word_governance_classification() -> None:
+    # "For tokenomics upgrade" contains substring "no" inside "tokenomics" — must classify PASSED!
+    state, _ = classify_snapshot_outcome(
+        choices=["For tokenomics upgrade", "Against"],
+        scores=[950.0, 50.0],
+        quorum=500.0,
+    )
+    assert state == "PASSED"
+
+    # Explicit rejection wins
+    state_rej, _ = classify_snapshot_outcome(
+        choices=["For", "No change"],
+        scores=[100.0, 900.0],
+        quorum=500.0,
+    )
+    assert state_rej == "DEFEATED"
+
+    # Ambiguous multi-option label fails closed (returns None instead of guessing)
+    state_amb, note = classify_snapshot_outcome(
+        choices=["Option A: 2% fee", "Option B: 3% fee"],
+        scores=[800.0, 200.0],
+        quorum=500.0,
+    )
+    assert state_amb is None
+    assert "Ambiguous" in note

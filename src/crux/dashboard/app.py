@@ -645,7 +645,8 @@ def create_dashboard_app(
             discrepancies=discs,
             narratives=narratives,
         )
-        # Gate D2 fail-closed: only persist court_verdict.md & forecast contract when Judge passes Gate D2
+        # Gate D2 fail-closed: only persist court_verdict.md, contract JSON & hash-chained ledger commit on D2 pass
+        ledger_committed = False
         if res.passed_gate_d2:
             (proto_dir / "court_verdict.md").write_text(res.full_report_markdown, encoding="utf-8")
             if res.forecast_contract is not None:
@@ -655,12 +656,28 @@ def create_dashboard_app(
                     res.forecast_contract.model_dump_json(indent=2),
                     encoding="utf-8",
                 )
+                ledger = HashChainLedger(ledger_path)
+                ledger.commit_contract(res.forecast_contract)
+                ledger_committed = True
+                try:
+                    shadow = ShadowRatchetStore(shadow_db_path)
+                    for pred in res.forecast_contract.predictions:
+                        shadow.record_live_shadow_forecast_for_active_candidates(
+                            forecast_key=f"{res.forecast_contract.contract_id}:{pred.pred_id}",
+                            protocol_slug=slug,
+                            observed_at_utc=res.forecast_contract.created_at_utc,
+                            p_champion=pred.p_model,
+                            p_baseline=pred.p_baseline,
+                        )
+                except Exception:
+                    pass
         return {
             "status": "ok",
             "blue_d1": res.blue.passed_gate_d1,
             "red_d1": res.red.passed_gate_d1,
             "judge_model": res.judge_model,
             "judge_d2": res.passed_gate_d2,
+            "ledger_committed": ledger_committed,
             "elapsed_sec": res.elapsed_sec,
             "estimated_cost_usd": res.estimated_cost_usd,
             "quant_calc_id": res.quant_calc_receipt.calc_receipt_id if res.quant_calc_receipt else None,

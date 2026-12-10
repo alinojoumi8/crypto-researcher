@@ -53,10 +53,8 @@ def compute_calibration_report(forecasts: list[ResolvedForecast]) -> Calibration
     o_bar = sum(Decimal(f.outcome) for f in forecasts) / n
     murphy_unc = o_bar * (Decimal("1") - o_bar)
 
-    # 10-bin Expected Calibration Error (ECE) + Murphy Reliability & Resolution
+    # 10-bin Expected Calibration Error (ECE)
     ece = Decimal("0")
-    murphy_rel = Decimal("0")
-    murphy_res = Decimal("0")
     for b in range(10):
         lo = Decimal(b) / Decimal("10")
         hi = Decimal(b + 1) / Decimal("10")
@@ -71,8 +69,20 @@ def compute_calibration_report(forecasts: list[ResolvedForecast]) -> Calibration
         avg_acc = sum(Decimal(f.outcome) for f in bucket) / bn
         weight = bn / n
         ece += weight * abs(avg_conf - avg_acc)
-        murphy_rel += weight * ((avg_conf - avg_acc) ** 2)
-        murphy_res += weight * ((avg_acc - o_bar) ** 2)
+
+    # Exact Murphy (1973) calibration-vs-discrimination decomposition grouped by unique p_model
+    # Preserves exact identity: Brier = Reliability - Resolution + Uncertainty (zero binning residual)
+    by_prob: dict[Decimal, list[int]] = {}
+    for f in forecasts:
+        by_prob.setdefault(f.p_model, []).append(f.outcome)
+    murphy_rel = Decimal("0")
+    murphy_res = Decimal("0")
+    for p_val, outcomes in by_prob.items():
+        kn = Decimal(len(outcomes))
+        avg_o = sum(Decimal(o) for o in outcomes) / kn
+        weight = kn / n
+        murphy_rel += weight * ((p_val - avg_o) ** 2)
+        murphy_res += weight * ((avg_o - o_bar) ** 2)
 
     # Cluster-adjusted Kish effective sample size across protocols (prevents correlated token inflation)
     counts_by_proto: dict[str, int] = {}

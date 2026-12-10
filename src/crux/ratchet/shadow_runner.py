@@ -9,13 +9,47 @@ accepted for events strictly observed AFTER `created_at_utc`, and promotion ALWA
 from __future__ import annotations
 
 import hashlib
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from ..ledger.scoring import ResolvedForecast, compute_calibration_report
+
+_CALIBRATION_ALPHA_RE = re.compile(r"^\s*baseline_shrinkage_alpha\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*$", re.MULTILINE)
+
+
+def _derive_prediction_from_candidate_playbook(
+    candidate_path: str,
+    *,
+    p_champion: Decimal,
+    p_baseline: Decimal,
+) -> Decimal | None:
+    """Read an explicit calibration rule from the candidate playbook file itself, if declared.
+
+    Returns `None` when the candidate playbook does not specify an executable calibration rule
+    (never fabricates a hardcoded universal blend across distinct candidates).
+    """
+    path = Path(candidate_path)
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = _CALIBRATION_ALPHA_RE.search(text)
+    if not m:
+        return None
+    try:
+        alpha = Decimal(m.group(1))
+    except InvalidOperation:
+        return None
+    if not (Decimal("0") <= alpha <= Decimal("1")):
+        return None
+    p_chall = (p_champion * (Decimal("1") - alpha) + p_baseline * alpha).quantize(Decimal("0.0001"))
+    return max(Decimal("0.01"), min(Decimal("0.99"), p_chall))
 
 
 class LookaheadLeakageError(RuntimeError):
@@ -236,8 +270,13 @@ class ShadowRatchetStore:
         observed_at_utc: datetime,
         p_champion: Decimal,
         p_baseline: Decimal,
+        candidate_predictions: dict[str, Decimal] | None = None,
     ) -> list[PairedShadowObservation]:
-        """Automatically shadow-score every SHADOW_ACTIVE challenger on newly committed post-creation forecasts."""
+        """Record prospective shadow observations ONLY from actual candidate outputs or declared candidate rules.
+
+        Never fabricates a uniform synthetic blend for candidates that have neither an explicit
+        prospective prediction nor a declared calibration parameter inside `candidate_path`.
+        """
         obs_ts = observed_at_utc if observed_at_utc.tzinfo else observed_at_utc.replace(tzinfo=timezone.utc)
         recorded: list[PairedShadowObservation] = []
         for cand in self.list_candidates():
@@ -245,9 +284,17 @@ class ShadowRatchetStore:
                 continue
             if obs_ts < cand.created_at_utc:
                 continue
-            # Challenger calibration rule: shrink extreme probabilities 10% toward live baseline prior
-            p_chall = (p_champion * Decimal("0.90") + p_baseline * Decimal("0.10")).quantize(Decimal("0.0001"))
-            p_chall = max(Decimal("0.01"), min(Decimal("0.99"), p_chall))
+            p_chall: Decimal | None = None
+            if candidate_predictions and cand.candidate_id in candidate_predictions:
+                p_chall = max(Decimal("0.01"), min(Decimal("0.99"), candidate_predictions[cand.candidate_id]))
+            else:
+                p_chall = _derive_prediction_from_candidate_playbook(
+                    cand.candidate_path,
+                    p_champion=p_champion,
+                    p_baseline=p_baseline,
+                )
+            if p_chall is None:
+                continue
             obs = self.record_prospective_observation(
                 obs_id=f"{cand.candidate_id}::{forecast_key}",
                 candidate_id=cand.candidate_id,

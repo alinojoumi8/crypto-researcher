@@ -508,21 +508,39 @@ def run_court_command(
             judge_model=judge_model,
         )
         verdict_path = proto_dir / "court_verdict.md"
-        verdict_path.write_text(court_res.full_report_markdown, encoding="utf-8")
-        if court_res.forecast_contract is not None:
-            cdir = proto_dir / "contracts"
-            cdir.mkdir(parents=True, exist_ok=True)
-            (cdir / f"{court_res.forecast_contract.contract_id}.json").write_text(
-                court_res.forecast_contract.model_dump_json(indent=2),
-                encoding="utf-8",
-            )
-        return verdict_path, court_res
+        committed_to_ledger = False
+        if court_res.passed_gate_d2:
+            verdict_path.write_text(court_res.full_report_markdown, encoding="utf-8")
+            if court_res.forecast_contract is not None:
+                cdir = proto_dir / "contracts"
+                cdir.mkdir(parents=True, exist_ok=True)
+                (cdir / f"{court_res.forecast_contract.contract_id}.json").write_text(
+                    court_res.forecast_contract.model_dump_json(indent=2),
+                    encoding="utf-8",
+                )
+                ledger = HashChainLedger(vault_dir / "ledger.jsonl")
+                ledger.commit_contract(court_res.forecast_contract)
+                committed_to_ledger = True
+                try:
+                    shadow = ShadowRatchetStore()
+                    for pred in court_res.forecast_contract.predictions:
+                        shadow.record_live_shadow_forecast_for_active_candidates(
+                            forecast_key=f"{court_res.forecast_contract.contract_id}:{pred.pred_id}",
+                            protocol_slug=slug,
+                            observed_at_utc=court_res.forecast_contract.created_at_utc,
+                            p_champion=pred.p_model,
+                            p_baseline=pred.p_baseline,
+                        )
+                except Exception:
+                    pass
+        return verdict_path, court_res, committed_to_ledger
 
-    verdict_path, court_res = asyncio.run(_exec())
+    verdict_path, court_res, committed_to_ledger = asyncio.run(_exec())
     console.print(
         f"[green]Crux Court Complete[/green] -> {verdict_path} | "
         f"Blue D1={court_res.blue.passed_gate_d1} | Red D1={court_res.red.passed_gate_d1} | "
         f"Judge ({court_res.judge_model}) D2={court_res.passed_gate_d2} | "
+        f"LedgerCommitted={committed_to_ledger} | "
         f"Time={court_res.elapsed_sec}s | EstCost=${court_res.estimated_cost_usd:.4f}"
     )
 

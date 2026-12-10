@@ -77,11 +77,6 @@ async def chat_completion(
     budget_store: BiTemporalStore | None = None
     if os.getenv("CRUX_DISABLE_BUDGET_LEDGER", "").strip() != "1":
         budget_store = BiTemporalStore(db_file)
-        status = budget_store.get_daily_budget(default_cap_usd=daily_cap)
-        if status["exceeded"]:
-            raise BudgetExceededError(
-                f"Daily LLM budget cap reached (${status['estimated_cost_usd']:.4f} >= ${status['hard_cap_usd']:.2f} UTC)"
-            )
 
     if use_litellm_gateway:
         base_url = os.getenv("LITELLM_BASE_URL", "http://127.0.0.1:4000").rstrip("/") + "/v1"
@@ -92,14 +87,48 @@ async def chat_completion(
         api_key = os.getenv("VENICE_API_KEY", "")
         chosen_model = model or os.getenv("VENICE_DEFAULT_MODEL", "deepseek-v4-1-flash-uncensored")
 
+    # Atomically reserve conservative projected cost BEFORE dispatching HTTP request so concurrent
+    # asyncio.gather() benches cannot race past the daily USD cap.
+    reserved_day: str | None = None
+    reserved_usd: float = 0.0
+    if budget_store is not None:
+        projected_prompt_toks = max(1, (len(system_prompt) + len(user_prompt)) // 4)
+        projected_usd = estimate_llm_cost_usd(chosen_model, projected_prompt_toks, max(1, int(max_tokens)))
+        try:
+            reserved_day, reserved_usd = budget_store.reserve_llm_budget(
+                projected_cost_usd=projected_usd,
+                hard_cap_usd=daily_cap,
+            )
+        except PermissionError as exc:
+            raise BudgetExceededError(str(exc)) from exc
+
     if not api_key:
+        if budget_store is not None and reserved_day is not None:
+            budget_store.reconcile_llm_budget(
+                day_utc=reserved_day,
+                reserved_cost_usd=reserved_usd,
+                actual_cost_usd=0.0,
+                hard_cap_usd=daily_cap,
+                count_call=False,
+            )
         raise RuntimeError("Missing VENICE_API_KEY (or LITELLM key) in environment / .env")
 
     if breaker is not None:
-        breaker.record_call(
-            "llm_chat",
-            {"model": chosen_model, "prompt_len": len(user_prompt), "prompt_head": user_prompt[:120]},
-        )
+        try:
+            breaker.record_call(
+                "llm_chat",
+                {"model": chosen_model, "prompt_len": len(user_prompt), "prompt_head": user_prompt[:120]},
+            )
+        except Exception:
+            if budget_store is not None and reserved_day is not None:
+                budget_store.reconcile_llm_budget(
+                    day_utc=reserved_day,
+                    reserved_cost_usd=reserved_usd,
+                    actual_cost_usd=0.0,
+                    hard_cap_usd=daily_cap,
+                    count_call=False,
+                )
+            raise
 
     payload: dict[str, Any] = {
         "model": chosen_model,
@@ -113,14 +142,28 @@ async def chat_completion(
     if "api.venice.ai" in base_url:
         payload["venice_parameters"] = {"include_venice_system_prompt": False}
 
-    async with httpx.AsyncClient(follow_redirects=False, timeout=90.0) as client:
-        resp = await client.post(
-            f"{base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json=payload,
-        )
-        resp.raise_for_status()
-        data = resp.json()
+    try:
+        async with httpx.AsyncClient(follow_redirects=False, timeout=90.0) as client:
+            resp = await client.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json=payload,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception:
+        if budget_store is not None and reserved_day is not None:
+            try:
+                budget_store.reconcile_llm_budget(
+                    day_utc=reserved_day,
+                    reserved_cost_usd=reserved_usd,
+                    actual_cost_usd=0.0,
+                    hard_cap_usd=daily_cap,
+                    count_call=False,
+                )
+            except Exception:
+                pass
+        raise
 
     choice = data["choices"][0]["message"]["content"] or ""
     usage = data.get("usage") or {}
@@ -133,13 +176,16 @@ async def chat_completion(
         c_toks = max(1, len(choice) // 4)
     used_model = str(data.get("model", chosen_model))
     est_cost = estimate_llm_cost_usd(used_model, p_toks, c_toks)
-    if budget_store is not None:
+    if budget_store is not None and reserved_day is not None:
         try:
-            budget_store.record_llm_spend(
+            budget_store.reconcile_llm_budget(
+                day_utc=reserved_day,
+                reserved_cost_usd=reserved_usd,
                 prompt_tokens=p_toks,
                 completion_tokens=c_toks,
-                estimated_cost_usd=est_cost,
+                actual_cost_usd=est_cost,
                 hard_cap_usd=daily_cap,
+                count_call=True,
             )
         except Exception:
             # Do not mask a completed provider response if local SQLite accounting transiently fails
