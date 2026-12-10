@@ -44,13 +44,19 @@ def test_dashboard_html_and_core_api_endpoints(tmp_path: Path) -> None:
     assert len(prots) == 50
     assert any(p["slug"] == "aave" and p["has_dossier"] is True for p in prots)
 
-    # 4. Protocol detail returns dossier, receipts, Gate D2 status, and 4-regime CalcReceipt simulation
+    # 4. Protocol detail returns dossier, plain-English investor_summary, receipts, Gate D2, and 4-regime simulation
     r_det = client.get("/api/protocols/aave")
     assert r_det.status_code == 200
     det = r_det.json()
     assert det["dossier_gate_d2_passed"] is True
     assert len(det["receipts"]) >= 1
     assert det["simulation"] is not None and len(det["simulation"]["scenarios"]) == 4
+    inv = det["investor_summary"]
+    assert inv["risk_level"] in {"low", "caution", "high"}
+    assert inv["chain_label"] == "Ethereum"
+    assert len(inv["checks"]) == 4
+    assert {c["key"] for c in inv["checks"]} == {"safety", "economics", "liquidity", "governance"}
+    assert isinstance(inv["headline"], str) and len(inv["headline"]) > 10
 
     # 5. DuckDB recursive contagion API runs < 2s
     r_cg = client.get("/api/contagion?origin=lido")
