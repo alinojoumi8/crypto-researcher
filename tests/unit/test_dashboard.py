@@ -156,3 +156,72 @@ def test_dashboard_add_protocol_ratchet_and_watchdog_controls(tmp_path: Path) ->
         r_off = client.post("/api/actions/watchdog/toggle", json={"enabled": False})
         assert r_off.status_code == 200
         assert r_off.json()["running"] is False
+
+
+def test_dashboard_portfolio_radar_compare_and_morning_brief(tmp_path: Path) -> None:
+    app = create_dashboard_app(
+        vault_dir=Path("crux-vault"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        db_path=tmp_path / "crux.db",
+        shadow_db_path=tmp_path / "shadow.db",
+    )
+    client = TestClient(app)
+
+    # 1. Pin 3 holdings to My Portfolio & verify shared Portfolio Domino Risk detection
+    for slug in ("aave", "compound", "pendle"):
+        r_pin = client.put(f"/api/portfolio/{slug}", json={"status": "holding", "notes": "core"})
+        assert r_pin.status_code == 200
+        assert r_pin.json()["item"]["protocol_slug"] == slug
+
+    r_bad_pin = client.put("/api/portfolio/does-not-exist", json={"status": "holding"})
+    assert r_bad_pin.status_code == 404
+
+    r_pf = client.get("/api/portfolio")
+    assert r_pf.status_code == 200
+    pf = r_pf.json()
+    assert pf["counts"]["total"] == 3
+    assert pf["counts"]["holding"] == 3
+    assert len(pf["shared_domino_risks"]) >= 1
+    assert any(r["affected_count"] >= 2 for r in pf["shared_domino_risks"])
+
+    # /api/protocols surfaces portfolio_status for starred Watchlist rendering
+    prots = client.get("/api/protocols").json()
+    aave_row = next(p for p in prots if p["slug"] == "aave")
+    assert aave_row["portfolio_status"] == "holding"
+
+    # 2. Preview Daily Morning Brief (<=120 words, deterministic, zero Telegram side effects or state mutation)
+    r_br = client.post("/api/actions/daily-brief?send_telegram=false")
+    assert r_br.status_code == 200
+    br = r_br.json()
+    assert br["sent_telegram"] is False
+    assert br["word_count"] <= 120
+    assert "CRUX Morning Brief" in br["brief_text"]
+    assert "Portfolio (3 pinned)" in br["brief_text"]
+    assert client.get("/api/portfolio").json()["last_daily_brief_day_utc"] is None
+
+    # Unpin cleanly
+    r_del = client.delete("/api/portfolio/pendle")
+    assert r_del.status_code == 200 and r_del.json()["removed"] is True
+    assert client.get("/api/portfolio").json()["counts"]["total"] == 2
+
+    # 3. Live 50-Protocol Market Radar returns summary, anomaly signals, and fee leaders
+    r_rad = client.get("/api/radar")
+    assert r_rad.status_code == 200
+    rad = r_rad.json()
+    assert rad["summary"]["total_protocols"] == 50
+    assert len(rad["signals"]) >= 5
+    assert len(rad["fee_leaders"]) >= 5
+    assert rad["fee_leaders"][0]["annualized_fees_display"].startswith("$")
+
+    # 4. Side-by-Side Token Compare returns 3 protocols & exact expected leaders (and rejects <2 tokens)
+    r_cmp_bad = client.get("/api/compare?slugs=aave")
+    assert r_cmp_bad.status_code == 400
+
+    r_cmp = client.get("/api/compare?slugs=compound,aave,morpho")
+    assert r_cmp.status_code == 200
+    cmp_data = r_cmp.json()
+    assert cmp_data["slugs"] == ["compound", "aave", "morpho"]
+    assert len(cmp_data["protocols"]) == 3
+    # Aave sits 2nd in the request order yet leads both real TVL and annualized fees
+    assert cmp_data["leaders"]["real_tvl"] == "aave"
+    assert cmp_data["leaders"]["annualized_fees"] == "aave"

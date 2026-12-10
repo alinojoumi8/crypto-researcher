@@ -836,6 +836,34 @@ def tradoor_command(
     console.print(rcpt.model_dump_json(indent=2))
 
 
+@app.command("brief")
+def brief_command(
+    send: bool = typer.Option(False, "--send/--preview", help="Send Morning Brief to Telegram & commit due resolutions"),
+    vault_dir: Path = typer.Option(Path("crux-vault"), help="Path to crux-vault"),
+    ledger_path: Path = typer.Option(Path(".crux-runtime/ledger/ledger.jsonl")),
+    db_path: Path = typer.Option(Path(".crux-runtime/crux.db")),
+    shadow_db_path: Path = typer.Option(Path(".crux-runtime/shadow_ratchet.db")),
+) -> None:
+    """Generate (and optionally send to Telegram) the <=120-word Daily Morning Brief + auto-grade forecasts."""
+    from .daemon.briefing import run_daily_autopilot
+
+    res = asyncio.run(
+        run_daily_autopilot(
+            vault_dir=vault_dir,
+            ledger_path=ledger_path,
+            db_path=db_path,
+            shadow_db_path=shadow_db_path,
+            send_telegram=send,
+            commit_resolutions=send,
+        )
+    )
+    console.print(res["brief_text"])
+    console.print(
+        f"\n[cyan]Words={res['word_count']}/120 | TelegramSent={res['sent_telegram']} | "
+        f"Channels={res['channels_sent']}[/cyan]"
+    )
+
+
 @app.command("dashboard")
 def dashboard_command(
     host: str = typer.Option("127.0.0.1", "--host", help="Bind host (local-only 127.0.0.1 recommended)"),

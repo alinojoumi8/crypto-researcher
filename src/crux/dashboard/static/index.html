@@ -95,7 +95,7 @@
       left: 50%;
       transform: translateX(-50%);
       z-index: 50;
-      width: min(1220px, calc(100vw - 28px));
+      width: min(1260px, calc(100vw - 24px));
       padding: 1px;
       border-radius: 999px;
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
@@ -106,31 +106,31 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 6px 10px 6px 16px;
+      gap: 8px;
+      padding: 6px 10px 6px 14px;
       border-radius: 999px;
       background: var(--bg-glass-strong);
       backdrop-filter: blur(22px);
       -webkit-backdrop-filter: blur(22px);
     }
 
-    .brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+    .brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
     .brand-mark {
       width: 24px; height: 24px; border-radius: 7px;
       border: 1px solid var(--border-top);
       background: linear-gradient(145deg, rgba(255,255,255,0.12), rgba(255,255,255,0.02));
       display: grid; place-items: center; font-size: 11px; font-weight: 600;
     }
-    .brand-name { font-weight: 600; font-size: 13.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .brand-name { font-weight: 600; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
 
     .nav-tabs {
-      display: flex; align-items: center; gap: 3px; padding: 3px;
+      display: flex; align-items: center; gap: 2px; padding: 3px;
       border-radius: 999px; background: rgba(255, 255, 255, 0.025);
       border: 1px solid var(--border-subtle);
     }
     .nav-tab {
       border: 1px solid transparent; background: transparent; color: var(--text-secondary);
-      padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 500;
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 500;
       cursor: pointer; white-space: nowrap;
       transition: color 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
@@ -583,6 +583,45 @@
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); display: none; max-width: 420px;
     }
 
+    .btn.pinned {
+      border-color: var(--state-warn-bd);
+      background: var(--state-warn-bg);
+      color: #fde68a;
+    }
+    .star-mark { color: var(--state-warn); font-size: 12px; }
+    .subtab-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .subtab-btn {
+      padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+      border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.03);
+      color: var(--text-secondary); cursor: pointer;
+    }
+    .subtab-btn.active {
+      background: rgba(255,255,255,0.12); border-color: var(--border-top); color: var(--text-primary);
+    }
+    .portfolio-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .portfolio-chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 11px; border-radius: 9px;
+      border: 1px solid var(--border-subtle); background: var(--bg-inner);
+      color: var(--text-primary); font-size: 12.5px; cursor: pointer;
+    }
+    .portfolio-chip:hover { border-color: var(--border-active); background: var(--bg-inner-hover); }
+    .compare-select-row {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 820px) { .compare-select-row { grid-template-columns: 1fr; } }
+    .leader-tag {
+      display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 600; color: var(--state-ok);
+      background: var(--state-ok-bg); border: 1px solid var(--state-ok-bd);
+    }
+    .link-btn {
+      background: none; border: 0; color: var(--text-primary); font-weight: 600;
+      cursor: pointer; text-align: left; padding: 0; font-size: inherit;
+    }
+    .link-btn:hover { text-decoration: underline; color: #93c5fd; }
+
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
@@ -599,10 +638,12 @@
 
       <div class="nav-tabs" role="tablist">
         <button class="nav-tab active" role="tab" aria-selected="true" data-view="vault" onclick="switchView('vault')">Research</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="radar" onclick="switchView('radar')">Radar</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="compare" onclick="switchView('compare')">Compare</button>
         <button class="nav-tab" role="tab" aria-selected="false" data-view="court" onclick="switchView('court')">Bull vs. Bear</button>
         <button class="nav-tab" role="tab" aria-selected="false" data-view="contagion" onclick="switchView('contagion')">Domino Risk</button>
         <button class="nav-tab" role="tab" aria-selected="false" data-view="scoreboard" onclick="switchView('scoreboard')">Track Record</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-view="baselines" onclick="switchView('baselines')">Market Odds</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="baselines" onclick="switchView('baselines')">Odds</button>
       </div>
 
       <div class="nav-right">
@@ -723,6 +764,7 @@
           <input id="proto-search" class="search-input" type="text" aria-label="Search watchlist tokens" placeholder="Search token or chain..." oninput="renderProtocolList()" />
           <div class="filter-row" role="group" aria-label="Filter watchlist">
             <button class="filter-chip active" data-filter="all" onclick="setProtoFilter('all')">All</button>
+            <button class="filter-chip" data-filter="portfolio" onclick="setProtoFilter('portfolio')">★ Portfolio</button>
             <button class="filter-chip" data-filter="flagged" onclick="setProtoFilter('flagged')">Flagged</button>
             <button class="filter-chip" data-filter="eth" onclick="setProtoFilter('eth')">Ethereum</button>
             <button class="filter-chip" data-filter="l2" onclick="setProtoFilter('l2')">L2s</button>
@@ -749,6 +791,7 @@
                   <p class="verdict-headline" id="p-verdict-headline">Loading verified on-chain summary...</p>
                 </div>
                 <div class="action-bar">
+                  <button class="btn" id="btn-pin-portfolio" onclick="togglePinSelectedProtocol()" title="Pin this token to My Portfolio for shared Domino Risk checks and Daily Telegram Morning Briefs.">☆ Pin</button>
                   <button class="btn primary" id="btn-run-audit" onclick="triggerLiveAudit()">Refresh Live Data</button>
                   <button class="btn" id="btn-run-court" onclick="triggerLiveCourt()">Bull vs. Bear</button>
                   <a id="p-tradoor-link" class="btn" href="#" target="_blank" rel="noopener">Open Chart ↗</a>
@@ -816,7 +859,85 @@
           </div>
         </div>
 
-        <!-- VIEW 2: BULL VS. BEAR DEBATE -->
+        <!-- VIEW 2: RADAR & MY PORTFOLIO -->
+        <div id="view-radar" class="center-stack" style="display:none;">
+          <div class="glass-shell">
+            <div class="glass-inner">
+              <div class="hero-header">
+                <div>
+                  <h2 class="section-title" style="font-size:17px;">My Portfolio &amp; Daily Morning Brief</h2>
+                  <p class="section-sub" style="margin:4px 0 0;">Pin the tokens you hold or watch to track shared Domino Risks and get one crisp daily Telegram briefing (auto-runs once per UTC day when 24/7 Alerts is ON).</p>
+                </div>
+                <div class="action-bar">
+                  <button class="btn" id="btn-preview-brief" onclick="triggerDailyBrief(false)">Preview Morning Brief</button>
+                  <button class="btn primary" id="btn-send-brief" onclick="triggerDailyBrief(true)">Send Telegram Brief</button>
+                </div>
+              </div>
+              <div id="portfolio-holdings-box" style="margin-top:14px;"></div>
+              <div id="portfolio-domino-box"></div>
+              <div id="daily-brief-preview" class="action-result-box mono"></div>
+            </div>
+          </div>
+
+          <div class="glass-shell">
+            <div class="glass-inner">
+              <div class="section-head">
+                <h2 class="section-title" style="font-size:17px;">Live Market Radar</h2>
+                <button class="btn-mini" onclick="loadRadar()">Refresh Radar</button>
+              </div>
+              <p class="section-sub">Scans every tracked protocol at once for security warnings, liquidity traps, fee leaders, crowded Hyperliquid funding, and active governance votes.</p>
+              <div class="kpi-grid" id="radar-kpis" style="margin-bottom:16px;"></div>
+              <div class="subtab-bar" role="tablist" aria-label="Radar categories">
+                <button class="subtab-btn active" role="tab" aria-selected="true" data-rtab="signals" onclick="switchRadarTab('signals')">Risks &amp; Anomalies</button>
+                <button class="subtab-btn" role="tab" aria-selected="false" data-rtab="fees" onclick="switchRadarTab('fees')">Top Fee Earners</button>
+                <button class="subtab-btn" role="tab" aria-selected="false" data-rtab="funding" onclick="switchRadarTab('funding')">Perp Funding</button>
+                <button class="subtab-btn" role="tab" aria-selected="false" data-rtab="governance" onclick="switchRadarTab('governance')">Governance Watch</button>
+              </div>
+              <div style="overflow-x:auto;">
+                <div id="radar-table-wrap"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 3: SIDE-BY-SIDE TOKEN COMPARE -->
+        <div id="view-compare" class="center-stack" style="display:none;">
+          <div class="glass-shell">
+            <div class="glass-inner">
+              <div class="section-head">
+                <h2 class="section-title" style="font-size:17px;">Side-by-Side Token Compare</h2>
+                <button class="btn-mini" id="btn-compare-portfolio" onclick="comparePortfolioPreset()">Compare My Portfolio</button>
+              </div>
+              <p class="section-sub">Compare up to 3 tokens head-to-head on Contract Safety, Real TVL, Fee Revenue, Exit Slippage, and Red Flags — backed by live SHA-256 receipts.</p>
+              <div class="chokepoint-bar" style="margin-bottom:14px;">
+                <button class="btn-mini" onclick="loadComparePreset(['aave','compound','morpho'])">Lending: Aave vs. Compound vs. Morpho</button>
+                <button class="btn-mini" onclick="loadComparePreset(['jupiter','raydium','orca'])">Solana DEX: Jupiter vs. Raydium vs. Orca</button>
+                <button class="btn-mini" onclick="loadComparePreset(['lido','jito','etherfi'])">LSTs: Lido vs. Jito vs. Ether.fi</button>
+                <button class="btn-mini" onclick="loadComparePreset(['hyperliquid','gmx','dydx'])">Perps: Hyperliquid vs. GMX vs. dYdX</button>
+              </div>
+              <div class="compare-select-row">
+                <div>
+                  <label class="field-label" for="cmp-a">Token A</label>
+                  <select id="cmp-a" class="field-select"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="cmp-b">Token B</label>
+                  <select id="cmp-b" class="field-select"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="cmp-c">Token C (optional)</label>
+                  <select id="cmp-c" class="field-select"></select>
+                </div>
+                <button class="btn primary" id="btn-run-compare" onclick="runCompareFromSelects()">Compare</button>
+              </div>
+              <div style="overflow-x:auto;">
+                <div id="compare-matrix-wrap"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 4: BULL VS. BEAR DEBATE -->
         <div id="view-court" class="center-stack" style="display:none;">
           <div class="glass-shell">
             <div class="glass-inner">
@@ -843,6 +964,7 @@
                 <span class="meta-tag mono nowrap" id="contagion-latency">— ms</span>
               </div>
               <p class="section-sub">Click any major crypto building block below (oracle, stablecoin, liquid staking token, or shared admin) to see which tokens in your watchlist would be hit if it failed.</p>
+              <div id="contagion-portfolio-callout" style="margin-bottom:12px;"></div>
               <div class="chokepoint-bar" id="chokepoint-pills"></div>
               <div class="graph-stage">
                 <svg id="contagion-svg" width="100%" height="100%" viewBox="0 0 820 340" role="img" aria-label="Domino risk dependency graph"></svg>
@@ -1005,6 +1127,12 @@
       contagionOrigin: 'oracle:chainlink',
       baselinesLoaded: false,
       watchdogRunning: false,
+      radarData: null,
+      radarTab: 'signals',
+      portfolioData: null,
+      compareLoaded: false,
+      compareSelectsInit: false,
+      compareReqSeq: 0,
     };
 
     const CHOKEPOINT_LABELS = {
@@ -1140,10 +1268,13 @@
         b.classList.toggle('active', active);
         b.setAttribute('aria-selected', active ? 'true' : 'false');
       });
-      ['vault', 'court', 'contagion', 'scoreboard', 'baselines'].forEach(v => {
-        document.getElementById(`view-${v}`).style.display = (v === view) ? 'flex' : 'none';
+      ['vault', 'radar', 'compare', 'court', 'contagion', 'scoreboard', 'baselines'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.style.display = (v === view) ? 'flex' : 'none';
       });
-      if (view === 'contagion') loadContagion(state.contagionOrigin);
+      if (view === 'radar') { loadPortfolio(); loadRadar(); }
+      if (view === 'compare' && !state.compareLoaded) { loadComparePreset(['aave', 'compound', 'morpho']); }
+      if (view === 'contagion') { loadPortfolio().catch(() => {}).finally(() => loadContagion(state.contagionOrigin)); }
       if (view === 'scoreboard') loadScoreboard();
       if (view === 'baselines' && !state.baselinesLoaded) loadBaselines();
     }
@@ -1170,6 +1301,7 @@
       state.protocols = await (await fetch('/api/protocols')).json();
       document.getElementById('proto-count').textContent = state.protocols.length;
       renderProtocolList();
+      populateCompareSelects();
     }
 
     function setProtoFilter(f) {
@@ -1181,6 +1313,7 @@
     function renderProtocolList() {
       const q = (document.getElementById('proto-search').value || '').toLowerCase();
       const filtered = state.protocols.filter(p => {
+        if (state.protoFilter === 'portfolio' && !p.portfolio_status) return false;
         if (state.protoFilter === 'flagged' && p.health === 'verified') return false;
         if (state.protoFilter === 'eth' && p.chain_id !== 'eip155:1') return false;
         if (state.protoFilter === 'l2' && (!p.chain_id.startsWith('eip155:') || p.chain_id === 'eip155:1')) return false;
@@ -1205,7 +1338,7 @@
         return `
           <button class="proto-row ${sel}" data-slug="${esc(p.slug)}" onclick="selectProtocol(this.dataset.slug)" title="${esc(p.name)} — ${esc(p.risk_label || 'Checked')}">
             <div style="min-width:0;">
-              <div class="proto-title"><span class="dot ${dotCls}" aria-hidden="true"></span><span>${esc(p.name)}</span></div>
+              <div class="proto-title"><span class="dot ${dotCls}" aria-hidden="true"></span><span>${esc(p.name)}</span>${p.portfolio_status ? '<span class="star-mark" title="In My Portfolio">★</span>' : ''}</div>
               <div class="proto-sub">${esc(chainTxt)} · ${esc(p.risk_label || 'Checked')}${p.has_court ? ' · Debate' : ''}</div>
             </div>
             <div class="proto-tvl mono num">${fmtUsd(p.net_tvl_usd)}</div>
@@ -1235,6 +1368,13 @@
       riskPill.innerHTML = `<span class="dot ${riskCls}"></span>${esc(inv.risk_label)}`;
       document.getElementById('p-verdict-headline').textContent = inv.headline || `${d.protocol.name} live verified summary.`;
       document.getElementById('btn-proof-count').textContent = d.receipts.length;
+
+      const pinBtn = document.getElementById('btn-pin-portfolio');
+      if (pinBtn) {
+        const pinned = !!d.portfolio_status;
+        pinBtn.classList.toggle('pinned', pinned);
+        pinBtn.textContent = pinned ? '★ In Portfolio' : '☆ Pin';
+      }
 
       const trLink = document.getElementById('p-tradoor-link');
       if (d.tradoor_deep_link) { trLink.href = d.tradoor_deep_link; trLink.style.display = 'inline-flex'; }
@@ -1359,6 +1499,15 @@
     async function loadContagion(origin) {
       state.contagionOrigin = origin;
       const data = await (await fetch(`/api/contagion?origin=${encodeURIComponent(origin)}`)).json();
+      const pfBox = document.getElementById('contagion-portfolio-callout');
+      if (pfBox && state.portfolioData && state.portfolioData.shared_domino_risks && state.portfolioData.shared_domino_risks.length) {
+        const pills = state.portfolioData.shared_domino_risks.slice(0, 4).map(r =>
+          `<button class="btn-mini" data-node="${esc(r.chokepoint)}" onclick="loadContagion(this.dataset.node)">${esc(friendlyNode(r.chokepoint))} (${r.affected_count} of yours)</button>`
+        ).join(' ');
+        pfBox.innerHTML = `<div class="info-callout" style="margin-top:0;"><strong>Shared Risks in Your Portfolio:</strong> ${pills}</div>`;
+      } else if (pfBox) {
+        pfBox.innerHTML = '';
+      }
       document.getElementById('contagion-latency').textContent = `${data.elapsed_ms.toFixed(1)} ms`;
       document.getElementById('chokepoint-pills').innerHTML = data.chokepoints.map(c =>
         `<button class="btn ${c.node === origin ? 'primary' : ''}" data-node="${esc(c.node)}" onclick="loadContagion(this.dataset.node)">${esc(friendlyNode(c.node))} <span class="mono" style="color:var(--text-muted);">(${c.exposed_count})</span></button>`
@@ -1712,13 +1861,322 @@
       }
     }
 
+    async function openTokenAndProof(slug, rid) {
+      if (slug && slug !== state.selectedSlug) {
+        await selectProtocol(slug);
+      }
+      switchView('vault');
+      if (rid) {
+        selectReceipt(rid);
+        openDrawer('proof');
+      }
+    }
+
+    async function togglePinSelectedProtocol() {
+      const slug = state.selectedSlug;
+      const isPinned = !!(state.detail && state.detail.portfolio_status);
+      const btn = document.getElementById('btn-pin-portfolio');
+      btn.disabled = true;
+      try {
+        const resp = isPinned
+          ? await fetch(`/api/portfolio/${encodeURIComponent(slug)}`, { method: 'DELETE' })
+          : await fetch(`/api/portfolio/${encodeURIComponent(slug)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: 'holding', notes: '' }),
+            });
+        if (!resp.ok) {
+          showToast(`Unable to update portfolio (HTTP ${resp.status}).`);
+          return;
+        }
+        showToast(isPinned ? `Removed ${slug} from My Portfolio.` : `Pinned ${slug} to My Portfolio for Domino Risk & Morning Briefs.`);
+        await Promise.all([loadProtocols(), reloadProtocolDetail(), loadPortfolio()]);
+      } catch (e) {
+        showToast(`Portfolio update failed: ${e}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadPortfolio() {
+      const box = document.getElementById('portfolio-holdings-box');
+      const domBox = document.getElementById('portfolio-domino-box');
+      try {
+        const resp = await fetch('/api/portfolio');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        state.portfolioData = data;
+        if (!box) return;
+        if (!data.holdings || !data.holdings.length) {
+          box.innerHTML = `<div class="info-callout" style="margin-top:0;">No tokens pinned yet. Pick any token on the left and click <strong>☆ Pin</strong> to track your holdings, catch shared Domino Risks, and get a tailored Daily Telegram Morning Brief.</div>`;
+          domBox.innerHTML = '';
+          return;
+        }
+        box.innerHTML = `
+          <div class="portfolio-chip-row">
+            ${data.holdings.map(h => {
+              const dCls = h.risk_level === 'high' ? 'crit' : (h.risk_level === 'caution' ? 'warn' : 'ok');
+              return `<button class="portfolio-chip" data-slug="${esc(h.protocol_slug)}" onclick="selectProtocol(this.dataset.slug);switchView('vault');"><span class="dot ${dCls}"></span><strong>${esc(h.name)}</strong><span style="color:var(--text-muted);">${esc(h.risk_label)}</span></button>`;
+            }).join('')}
+          </div>
+        `;
+        if (data.shared_domino_risks && data.shared_domino_risks.length) {
+          domBox.innerHTML = `
+            <div class="flag-row medium" style="margin-top:6px;">
+              <div>
+                <div class="flag-row-title">Shared Portfolio Domino Risk</div>
+                <div class="flag-row-desc">${data.shared_domino_risks.slice(0, 3).map(r => `<strong>${esc(friendlyNode(r.chokepoint))}</strong> affects ${r.affected_count} of your tokens (${esc(r.affected_protocols.join(', '))})`).join(' · ')}</div>
+              </div>
+              <button class="btn-mini" data-node="${esc(data.shared_domino_risks[0].chokepoint)}" onclick="state.contagionOrigin=this.dataset.node;switchView('contagion');">Inspect Map</button>
+            </div>
+          `;
+        } else {
+          domBox.innerHTML = '';
+        }
+      } catch (e) {
+        if (box) box.innerHTML = `<div class="form-error" style="display:block;">Unable to load portfolio (${esc(String(e))}).</div>`;
+        if (domBox) domBox.innerHTML = '';
+      }
+    }
+
+    async function triggerDailyBrief(sendTelegram) {
+      const btnPrev = document.getElementById('btn-preview-brief');
+      const btnSend = document.getElementById('btn-send-brief');
+      const box = document.getElementById('daily-brief-preview');
+      btnPrev.disabled = true;
+      btnSend.disabled = true;
+      box.style.display = 'block';
+      box.textContent = sendTelegram ? 'Grading due predictions & sending Telegram Morning Brief...' : 'Building Morning Brief preview...';
+      try {
+        const resp = await fetch(`/api/actions/daily-brief?send_telegram=${sendTelegram}`, { method: 'POST' });
+        const res = await resp.json();
+        if (!resp.ok) {
+          box.textContent = `Morning Brief error (HTTP ${resp.status}): ${res.detail || JSON.stringify(res)}`;
+          showToast('Morning Brief request failed.');
+          return;
+        }
+        const hdr = sendTelegram
+          ? (res.sent_telegram ? `✓ Sent to Telegram (${res.word_count} words)\n\n` : `Prepared (${res.word_count} words · channels: ${(res.channels_sent || []).join(',') || 'console_only'})\n\n`)
+          : `Preview (${res.word_count} words · click "Send Telegram Brief" to deliver)\n\n`;
+        box.textContent = hdr + res.brief_text;
+        showToast(res.sent_telegram ? 'Morning Brief delivered to Telegram!' : 'Morning Brief preview ready.');
+      } catch (e) {
+        box.textContent = `Morning Brief failed: ${e}`;
+        showToast(`Morning Brief failed: ${e}`);
+      } finally {
+        btnPrev.disabled = false;
+        btnSend.disabled = false;
+      }
+    }
+
+    async function loadRadar() {
+      const wrap = document.getElementById('radar-table-wrap');
+      try {
+        const resp = await fetch('/api/radar');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (!data || !data.summary) throw new Error('Malformed radar payload');
+        state.radarData = data;
+        const s = data.summary;
+        document.getElementById('radar-kpis').innerHTML = `
+          <div class="kpi-card"><div class="kpi-label">High Risk Tokens</div><div class="kpi-val num" style="color:var(--state-crit);">${s.high_risk_count}</div><div class="kpi-meta">Needs immediate attention</div></div>
+          <div class="kpi-card"><div class="kpi-label">Caution Flags</div><div class="kpi-val num" style="color:var(--state-warn);">${s.caution_count}</div><div class="kpi-meta">Review before entering</div></div>
+          <div class="kpi-card"><div class="kpi-label">Low Risk</div><div class="kpi-val num" style="color:var(--state-ok);">${s.low_risk_count}</div><div class="kpi-meta">Passing all 4 checks</div></div>
+          <div class="kpi-card"><div class="kpi-label">Live Radar Signals</div><div class="kpi-val num">${s.signals_count}</div><div class="kpi-meta">Across ${s.total_protocols} protocols</div></div>
+        `;
+        renderRadarTable();
+      } catch (e) {
+        if (wrap) wrap.innerHTML = `<div class="form-error" style="display:block;">Unable to load Market Radar (${esc(String(e))}). Click Refresh Radar to retry.</div>`;
+        showToast(`Radar refresh failed: ${e}`);
+      }
+    }
+
+    function switchRadarTab(tab) {
+      state.radarTab = tab;
+      document.querySelectorAll('.subtab-btn').forEach(b => {
+        const active = b.dataset.rtab === tab;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      renderRadarTable();
+    }
+
+    function renderRadarTable() {
+      const wrap = document.getElementById('radar-table-wrap');
+      const d = state.radarData;
+      if (!d || !wrap) return;
+
+      if (state.radarTab === 'signals') {
+        const rows = d.signals || [];
+        wrap.innerHTML = `
+          <table class="data-table">
+            <thead><tr><th>Token</th><th>Severity</th><th>Live Signal</th><th>Explanation</th><th>Proof</th></tr></thead>
+            <tbody>
+              ${rows.length ? rows.map(r => {
+                const sc = r.severity === 'high' ? 'crit' : 'warn';
+                const sl = r.severity === 'high' ? 'High Risk' : 'Watch';
+                const pBtn = r.receipt_id ? `<button class="proof-pill" data-slug="${esc(r.protocol_slug)}" data-rid="${esc(r.receipt_id)}" onclick="openTokenAndProof(this.dataset.slug, this.dataset.rid)">✓ Proof</button>` : '—';
+                return `<tr><td><button class="link-btn" data-slug="${esc(r.protocol_slug)}" onclick="openTokenAndProof(this.dataset.slug, null)">${esc(r.name)}</button><div style="font-size:11px;color:var(--text-muted);">${esc(r.chain_label)}</div></td><td><span class="flag-pill ${sc}" style="padding:2px 8px;font-size:11px;">${sl}</span></td><td><strong>${esc(r.title)}</strong></td><td style="color:var(--text-secondary);">${esc(r.detail)}</td><td>${pBtn}</td></tr>`;
+              }).join('') : '<tr><td colspan="5" style="color:var(--text-muted);">No anomaly signals active right now.</td></tr>'}
+            </tbody>
+          </table>
+        `;
+      } else if (state.radarTab === 'fees') {
+        const rows = d.fee_leaders || [];
+        wrap.innerHTML = `
+          <table class="data-table">
+            <thead><tr><th>Token</th><th>Annualized Fees</th><th>Real TVL</th><th>Fee Yield</th><th>$250K Exit Slippage</th><th>Proof</th></tr></thead>
+            <tbody>
+              ${rows.map(r => {
+                const pBtn = r.receipt_id ? `<button class="proof-pill" data-slug="${esc(r.protocol_slug)}" data-rid="${esc(r.receipt_id)}" onclick="openTokenAndProof(this.dataset.slug, this.dataset.rid)">✓ Proof</button>` : '—';
+                return `<tr><td><button class="link-btn" data-slug="${esc(r.protocol_slug)}" onclick="openTokenAndProof(this.dataset.slug, null)">${esc(r.name)}</button><div style="font-size:11px;color:var(--text-muted);">${esc(r.chain_label)} · ${esc(r.category)}</div></td><td class="mono num"><strong>${esc(r.annualized_fees_display)}</strong></td><td class="mono num">${esc(r.net_tvl_display)}</td><td class="mono num">${esc(r.fee_yield_pct_display)}</td><td class="mono num">${esc(r.exit_slippage_display)}</td><td>${pBtn}</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      } else if (state.radarTab === 'funding') {
+        const rows = d.funding_extremes || [];
+        wrap.innerHTML = `
+          <table class="data-table">
+            <thead><tr><th>Token</th><th>8h Funding (bps)</th><th>Annualized Rate</th><th>Open Interest</th><th>Positioning</th><th>Proof</th></tr></thead>
+            <tbody>
+              ${rows.length ? rows.map(r => {
+                const stCls = r.stance === 'Balanced' ? 'ok' : 'warn';
+                const pBtn = r.receipt_id ? `<button class="proof-pill" data-slug="${esc(r.protocol_slug)}" data-rid="${esc(r.receipt_id)}" onclick="openTokenAndProof(this.dataset.slug, this.dataset.rid)">✓ Proof</button>` : '—';
+                return `<tr><td><button class="link-btn" data-slug="${esc(r.protocol_slug)}" onclick="openTokenAndProof(this.dataset.slug, null)">${esc(r.name)}</button></td><td class="mono num">${esc(r.funding_8h_bps)} bps</td><td class="mono num">${esc(r.annualized_funding_pct)}</td><td class="mono num">${esc(r.open_interest_display)}</td><td><span class="flag-pill ${stCls}" style="padding:2px 8px;font-size:11px;">${esc(r.stance)}</span></td><td>${pBtn}</td></tr>`;
+              }).join('') : '<tr><td colspan="6" style="color:var(--text-muted);">Refresh Live Data on Hyperliquid-listed tokens to populate live funding rates.</td></tr>'}
+            </tbody>
+          </table>
+        `;
+      } else {
+        const rows = d.governance_watch || [];
+        wrap.innerHTML = `
+          <table class="data-table">
+            <thead><tr><th>Token</th><th>Snapshot Proposals</th><th>Forum Topics</th><th>Top-3 Voter Share</th><th>Nakamoto Coeff</th><th>Proof</th></tr></thead>
+            <tbody>
+              ${rows.length ? rows.map(r => {
+                const pBtn = r.receipt_id ? `<button class="proof-pill" data-slug="${esc(r.protocol_slug)}" data-rid="${esc(r.receipt_id)}" onclick="openTokenAndProof(this.dataset.slug, this.dataset.rid)">✓ Proof</button>` : '—';
+                return `<tr><td><button class="link-btn" data-slug="${esc(r.protocol_slug)}" onclick="openTokenAndProof(this.dataset.slug, null)">${esc(r.name)}</button></td><td class="mono num">${r.proposals_checked}</td><td class="mono num">${r.discourse_topics}</td><td class="mono num">${esc(r.top3_voter_pct)}</td><td class="mono num">${esc(r.nakamoto_coeff)}</td><td>${pBtn}</td></tr>`;
+              }).join('') : '<tr><td colspan="6" style="color:var(--text-muted);">No active governance feeds indexed yet.</td></tr>'}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    function populateCompareSelects() {
+      const opts = state.protocols.map(p => `<option value="${esc(p.slug)}">${esc(p.name)} (${esc(p.chain_label || p.chain_id)})</option>`).join('');
+      const isInit = !state.compareSelectsInit;
+      ['cmp-a', 'cmp-b', 'cmp-c'].forEach((id, idx) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = (idx === 2 ? '<option value="">— None —</option>' : '') + opts;
+        if (!isInit) {
+          el.value = prev;
+        } else if (idx === 0) {
+          el.value = 'aave';
+        } else if (idx === 1) {
+          el.value = 'compound';
+        } else if (idx === 2) {
+          el.value = 'morpho';
+        }
+      });
+      state.compareSelectsInit = true;
+    }
+
+    async function loadComparePreset(slugs) {
+      const valid = slugs.filter(s => state.protocols.some(p => p.slug === s));
+      if (valid.length < 2) { showToast('Need at least 2 tokens in your watchlist for that preset.'); return; }
+      const a = document.getElementById('cmp-a');
+      const b = document.getElementById('cmp-b');
+      const c = document.getElementById('cmp-c');
+      if (a) a.value = valid[0];
+      if (b) b.value = valid[1];
+      if (c) c.value = valid[2] || '';
+      await runCompare(valid);
+    }
+
+    async function comparePortfolioPreset() {
+      if (!state.portfolioData) await loadPortfolio();
+      const slugs = (state.portfolioData?.holdings || []).map(h => h.protocol_slug).slice(0, 3);
+      if (slugs.length < 2) {
+        showToast('Pin at least 2 tokens to My Portfolio first to compare your holdings.');
+        return;
+      }
+      await loadComparePreset(slugs);
+    }
+
+    async function runCompareFromSelects() {
+      const slugs = ['cmp-a', 'cmp-b', 'cmp-c']
+        .map(id => document.getElementById(id)?.value)
+        .filter(Boolean);
+      await runCompare(slugs);
+    }
+
+    async function runCompare(slugs) {
+      const wrap = document.getElementById('compare-matrix-wrap');
+      const reqSeq = ++state.compareReqSeq;
+      let resp;
+      let data;
+      try {
+        resp = await fetch(`/api/compare?slugs=${encodeURIComponent(slugs.join(','))}`);
+        data = await resp.json();
+      } catch (e) {
+        if (reqSeq !== state.compareReqSeq) return;
+        wrap.innerHTML = `<div class="form-error" style="display:block;">Comparison request failed (${esc(String(e))}).</div>`;
+        return;
+      }
+      if (reqSeq !== state.compareReqSeq) return;
+      if (!resp.ok) {
+        wrap.innerHTML = `<div class="form-error" style="display:block;">${esc(data.detail || 'Select at least 2 distinct tokens to compare.')}</div>`;
+        return;
+      }
+      state.compareLoaded = true;
+      const cols = data.protocols || [];
+      const leaders = data.leaders || {};
+      const rowsSpec = [
+        { key: 'contract_safety', label: 'Contract Safety' },
+        { key: 'real_tvl', label: 'Real TVL' },
+        { key: 'annualized_fees', label: 'Annualized Fees' },
+        { key: 'fee_yield', label: 'Fee Yield (Fees / TVL)' },
+        { key: 'exit_slippage_250k', label: '$250K Exit Slippage' },
+        { key: 'orderbook_depth_2pct', label: '±2% Orderbook Depth' },
+        { key: 'governance', label: 'Devs & Governance' },
+        { key: 'red_flags_count', label: 'Warnings Found' },
+      ];
+      const headerCells = cols.map(c => {
+        const rc = c.risk_level === 'high' ? 'crit' : (c.risk_level === 'caution' ? 'warn' : 'ok');
+        return `<th><button class="link-btn" data-slug="${esc(c.slug)}" onclick="openTokenAndProof(this.dataset.slug, null)">${esc(c.name)}</button><div style="font-weight:400;color:var(--text-muted);margin-top:2px;">${esc(c.chain_label)} · <span class="flag-pill ${rc}" style="padding:1px 6px;font-size:10.5px;">${esc(c.risk_label)}</span></div></th>`;
+      }).join('');
+
+      const bodyRows = rowsSpec.map(rs => {
+        const tds = cols.map(c => {
+          const cell = c.metrics[rs.key] || { display: '—' };
+          const isLeader = leaders[rs.key] && leaders[rs.key] === c.slug;
+          const badge = isLeader ? '<span class="leader-tag">★ Best</span>' : '';
+          const proof = cell.receipt_id ? ` <button class="proof-pill" style="margin-left:4px;" data-slug="${esc(c.slug)}" data-rid="${esc(cell.receipt_id)}" onclick="openTokenAndProof(this.dataset.slug, this.dataset.rid)">✓</button>` : '';
+          const sub = cell.sub ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${esc(cell.sub)}</div>` : '';
+          return `<td><strong>${esc(cell.display)}</strong>${badge}${proof}${sub}</td>`;
+        }).join('');
+        return `<tr><td style="color:var(--text-secondary);font-weight:500;">${esc(rs.label)}</td>${tds}</tr>`;
+      }).join('');
+
+      wrap.innerHTML = `
+        <table class="data-table">
+          <thead><tr><th>Metric</th>${headerCells}</tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+      `;
+    }
+
     (async function init() {
       try {
         if (localStorage.getItem('crux_hide_guide') === '1') {
           document.getElementById('welcome-strip').style.display = 'none';
         }
       } catch {}
-      await Promise.all([loadOverview(), loadProtocols(), loadWatchdogStatus()]);
+      await Promise.all([loadOverview(), loadProtocols(), loadWatchdogStatus(), loadPortfolio()]);
       await reloadProtocolDetail();
     })();
   </script>

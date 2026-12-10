@@ -102,6 +102,19 @@ class BiTemporalStore:
                     calls_count INTEGER NOT NULL DEFAULT 0,
                     hard_cap_usd REAL NOT NULL DEFAULT 10.0
                 );
+
+                CREATE TABLE IF NOT EXISTS portfolio_holdings (
+                    protocol_slug TEXT PRIMARY KEY,
+                    status TEXT NOT NULL DEFAULT 'holding',
+                    notes TEXT NOT NULL DEFAULT '',
+                    updated_at_utc TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS runtime_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL
+                );
                 """
             )
             # Non-destructive schema migration for existing runtime DBs created before reserved_cost_usd
@@ -515,6 +528,79 @@ class BiTemporalStore:
                 (day, int(prompt_tokens), int(completion_tokens), float(estimated_cost_usd), float(hard_cap_usd)),
             )
         return self.get_daily_budget(day_utc=day, default_cap_usd=hard_cap_usd)
+
+    def list_portfolio(self) -> list[dict[str, str]]:
+        """Return all pinned portfolio holdings and watch items sorted newest first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT protocol_slug, status, notes, updated_at_utc
+                FROM portfolio_holdings
+                ORDER BY CASE status WHEN 'holding' THEN 0 ELSE 1 END, updated_at_utc DESC
+                """
+            ).fetchall()
+        return [
+            {
+                "protocol_slug": str(r["protocol_slug"]),
+                "status": str(r["status"]),
+                "notes": str(r["notes"]),
+                "updated_at_utc": str(r["updated_at_utc"]),
+            }
+            for r in rows
+        ]
+
+    def upsert_portfolio_item(
+        self,
+        *,
+        protocol_slug: str,
+        status: str = "holding",
+        notes: str = "",
+    ) -> dict[str, str]:
+        """Pin or update a protocol in the user's portfolio (`holding` or `watching`)."""
+        clean_status = status if status in {"holding", "watching"} else "holding"
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO portfolio_holdings (protocol_slug, status, notes, updated_at_utc)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(protocol_slug) DO UPDATE SET
+                    status = excluded.status,
+                    notes = excluded.notes,
+                    updated_at_utc = excluded.updated_at_utc
+                """,
+                (protocol_slug, clean_status, notes[:300], now_iso),
+            )
+        return {
+            "protocol_slug": protocol_slug,
+            "status": clean_status,
+            "notes": notes[:300],
+            "updated_at_utc": now_iso,
+        }
+
+    def remove_portfolio_item(self, protocol_slug: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM portfolio_holdings WHERE protocol_slug = ?", (protocol_slug,))
+            return int(cur.rowcount or 0) > 0
+
+    def get_state(self, key: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM runtime_state WHERE key = ?", (key,)).fetchone()
+        return str(row["value"]) if row else None
+
+    def set_state(self, key: str, value: str) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO runtime_state (key, value, updated_at_utc)
+                VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at_utc = excluded.updated_at_utc
+                """,
+                (key, value, now_iso),
+            )
 
     @staticmethod
     def _row_to_claim(row: sqlite3.Row) -> BiTemporalClaim:
