@@ -9,25 +9,30 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-base: #050608;
-      --bg-elev: rgba(14, 16, 21, 0.72);
-      --bg-glass: rgba(18, 20, 26, 0.58);
-      --bg-glass-strong: rgba(12, 14, 19, 0.86);
-      --bg-inner: rgba(255, 255, 255, 0.028);
-      --bg-inner-hover: rgba(255, 255, 255, 0.055);
+      --bg-base: #06070a;
+      --bg-glass: rgba(16, 18, 24, 0.72);
+      --bg-glass-strong: rgba(12, 14, 19, 0.92);
+      --bg-inner: rgba(255, 255, 255, 0.032);
+      --bg-inner-hover: rgba(255, 255, 255, 0.06);
       --rail: rgba(255, 255, 255, 0.065);
-      --border-subtle: rgba(255, 255, 255, 0.08);
-      --border-top: rgba(255, 255, 255, 0.14);
-      --border-active: rgba(255, 255, 255, 0.24);
-      --text-primary: #f4f4f6;
-      --text-secondary: #b8becb;
-      --text-muted: #9aa2b1;
+      --border-subtle: rgba(255, 255, 255, 0.085);
+      --border-top: rgba(255, 255, 255, 0.15);
+      --border-active: rgba(255, 255, 255, 0.28);
+      --text-primary: #f4f5f7;
+      --text-secondary: #bcc3d1;
+      --text-muted: #939cad;
       --state-ok: #34d399;
+      --state-ok-bg: rgba(52, 211, 153, 0.11);
+      --state-ok-bd: rgba(52, 211, 153, 0.30);
       --state-warn: #fbbf24;
+      --state-warn-bg: rgba(251, 191, 36, 0.11);
+      --state-warn-bd: rgba(251, 191, 36, 0.32);
       --state-crit: #fb7185;
+      --state-crit-bg: rgba(251, 113, 133, 0.12);
+      --state-crit-bd: rgba(251, 113, 133, 0.34);
       --state-blue: #60a5fa;
       --radius-shell: 16px;
-      --radius-inner: 8px;
+      --radius-inner: 10px;
       --ease: cubic-bezier(0.2, 0, 0, 1);
     }
 
@@ -38,69 +43,70 @@
       background-color: var(--bg-base);
       color: var(--text-primary);
       font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 13.5px;
-      line-height: 1.5;
+      font-size: 14px;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
 
-    /* Restrained smoky atmospheric depth (no loud neon blobs) */
     body::before {
       content: "";
       position: fixed;
       inset: 0;
       pointer-events: none;
       background:
-        radial-gradient(900px 460px at 50% -10%, rgba(255, 255, 255, 0.055), transparent 70%),
-        radial-gradient(640px 420px at 14% 28%, rgba(148, 163, 184, 0.032), transparent 72%),
-        radial-gradient(640px 420px at 86% 74%, rgba(148, 163, 184, 0.028), transparent 72%);
+        radial-gradient(960px 440px at 50% -12%, rgba(255, 255, 255, 0.05), transparent 72%),
+        radial-gradient(620px 420px at 12% 30%, rgba(148, 163, 184, 0.03), transparent 72%);
       z-index: 0;
     }
 
     .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
     .num { font-variant-numeric: tabular-nums; }
+    .nowrap { white-space: nowrap; flex-shrink: 0; }
 
-    /* Centered Architectural Outer Frame with Vertical Boundary Rails */
+    :focus-visible {
+      outline: 2px solid var(--state-blue);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    /* Centered Architectural Frame */
     .workspace-frame {
       position: relative;
       z-index: 1;
-      max-width: 1520px;
+      max-width: 1440px;
       min-height: 100vh;
       margin: 0 auto;
-      padding: 84px 24px 40px;
+      padding: 84px 24px 48px;
       border-left: 1px solid var(--rail);
       border-right: 1px solid var(--rail);
     }
 
-    /* Tiny architectural corner registration marks */
-    .corner-mark {
-      position: fixed;
-      width: 5px;
-      height: 5px;
-      background: rgba(255, 255, 255, 0.22);
-      z-index: 20;
-      pointer-events: none;
-    }
-
-    /* Fixed Pill-Shaped Top Navigation Bar (1px gradient edge + frosted glass) */
+    /* Fixed Pill Top Navigation */
     .top-nav-wrap {
       position: fixed;
-      top: 16px;
+      top: 14px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 50;
-      width: min(1160px, calc(100vw - 32px));
+      width: min(1220px, calc(100vw - 28px));
       padding: 1px;
       border-radius: 999px;
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
     }
 
     .top-nav {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       padding: 6px 10px 6px 16px;
       border-radius: 999px;
       background: var(--bg-glass-strong);
@@ -108,687 +114,603 @@
       -webkit-backdrop-filter: blur(22px);
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      white-space: nowrap;
-    }
-
+    .brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
     .brand-mark {
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
+      width: 24px; height: 24px; border-radius: 7px;
       border: 1px solid var(--border-top);
       background: linear-gradient(145deg, rgba(255,255,255,0.12), rgba(255,255,255,0.02));
-      display: grid;
-      place-items: center;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
+      display: grid; place-items: center; font-size: 11px; font-weight: 600;
     }
-
-    .brand-name {
-      font-weight: 600;
-      font-size: 13px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .brand-ver {
-      font-size: 11px;
-      color: var(--text-muted);
-      padding: 2px 7px;
-      border-radius: 999px;
-      border: 1px solid var(--border-subtle);
-    }
+    .brand-name { font-weight: 600; font-size: 13.5px; letter-spacing: 0.08em; text-transform: uppercase; }
 
     .nav-tabs {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      padding: 3px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.025);
+      display: flex; align-items: center; gap: 3px; padding: 3px;
+      border-radius: 999px; background: rgba(255, 255, 255, 0.025);
       border: 1px solid var(--border-subtle);
     }
-
     .nav-tab {
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-secondary);
-      padding: 6px 13px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      transition-property: color, background-color, border-color, transform;
-      transition-duration: 150ms;
-      transition-timing-function: var(--ease);
+      border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+      padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 500;
+      cursor: pointer; white-space: nowrap;
+      transition: color 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
-
-    .nav-tab:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.045); }
-    .nav-tab:active { transform: scale(0.96); }
+    .nav-tab:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.05); }
     .nav-tab.active {
       color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.16);
     }
 
-    .nav-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .nav-right { display: flex; align-items: center; gap: 8px; }
 
     .status-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      color: var(--text-secondary);
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.03);
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.5px; color: var(--text-secondary);
+      padding: 5px 11px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
       border: 1px solid var(--border-subtle);
-      white-space: nowrap;
-      flex-shrink: 0;
+      white-space: nowrap; cursor: pointer;
     }
+    .status-chip:hover { border-color: var(--border-active); color: var(--text-primary); }
 
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 999px;
-      display: inline-block;
-      flex-shrink: 0;
-    }
+    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
     .dot.ok { background: var(--state-ok); }
     .dot.warn { background: var(--state-warn); }
     .dot.crit { background: var(--state-crit); }
     .dot.blue { background: var(--state-blue); }
 
-    /* Glass Shell Primitive (1px gradient highlight border + dark smoky blur fill) */
+    /* Glass Card Shell */
     .glass-shell {
       position: relative;
       border-radius: var(--radius-shell);
       padding: 1px;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.045) 45%, rgba(255, 255, 255, 0.02) 100%);
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.02) 100%);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
     }
-
     .glass-inner {
       border-radius: calc(var(--radius-shell) - 1px);
       background: var(--bg-glass);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
-      padding: 16px;
+      padding: 18px 20px;
       height: 100%;
     }
 
-    /* Buttons (tactile scale(0.96) + subtle brightening) */
+    /* Buttons */
     .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 12px;
-      border-radius: 8px;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 13px; border-radius: 8px;
       border: 1px solid var(--border-subtle);
-      background: rgba(255, 255, 255, 0.045);
+      background: rgba(255, 255, 255, 0.05);
       color: var(--text-primary);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      text-decoration: none;
-      white-space: nowrap;
-      transition-property: background-color, border-color, transform, opacity;
-      transition-duration: 150ms;
-      transition-timing-function: var(--ease);
+      font-size: 12.5px; font-weight: 500;
+      cursor: pointer; text-decoration: none; white-space: nowrap;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 120ms var(--ease);
     }
-    .btn:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--border-active); }
-    .btn:active { transform: scale(0.96); }
+    .btn:hover { background: rgba(255, 255, 255, 0.10); border-color: var(--border-active); }
+    .btn:active { transform: scale(0.97); }
     .btn:disabled { opacity: 0.45; cursor: wait; }
     .btn.primary {
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.24);
     }
-    .btn.primary:hover { background: rgba(255, 255, 255, 0.18); }
+    .btn.primary:hover { background: rgba(255, 255, 255, 0.20); }
+    .btn.live-on {
+      border-color: var(--state-ok-bd);
+      background: var(--state-ok-bg);
+      color: #d1fae5;
+    }
 
-    /* Main 3-Column Workspace Layout */
+    .btn-mini {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 9px; border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    }
+    .btn-mini:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--border-active); }
+
+    /* Dismissible Welcome Strip */
+    .welcome-strip {
+      margin-bottom: 18px;
+    }
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .welcome-step {
+      padding: 11px 13px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-inner);
+      border: 1px solid var(--border-subtle);
+    }
+    .welcome-step-title {
+      font-size: 13px; font-weight: 600; color: var(--text-primary);
+      margin-bottom: 4px; display: flex; align-items: center; gap: 7px;
+    }
+    .step-num {
+      width: 20px; height: 20px; border-radius: 999px;
+      background: rgba(255,255,255,0.1); border: 1px solid var(--border-top);
+      display: inline-grid; place-items: center; font-size: 11px;
+    }
+    .welcome-step p { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
+
+    /* Main Spacious 2-Column Workspace */
     .console-grid {
       display: grid;
-      grid-template-columns: 268px minmax(0, 1fr) 348px;
-      gap: 18px;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 20px;
       align-items: start;
     }
 
-    @media (max-width: 1200px) {
-      .console-grid { grid-template-columns: 240px minmax(0, 1fr); }
-      .right-rail { grid-column: 1 / -1; }
-    }
-    @media (max-width: 820px) {
+    @media (max-width: 980px) {
       .console-grid { grid-template-columns: 1fr; }
+      .welcome-grid { grid-template-columns: 1fr; }
       .top-nav { flex-wrap: wrap; border-radius: 18px; }
       .top-nav-wrap { border-radius: 19px; }
-      .workspace-frame { padding-top: 126px; }
+      .workspace-frame { padding-top: 130px; }
     }
 
-    /* Section Micro-Labels */
+    /* Section Headings */
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 8px;
+    }
+    .section-title { font-size: 15px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.01em; }
+    .section-sub { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px; }
+
     .micro-label {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase;
       color: var(--text-muted);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
       margin-bottom: 10px;
     }
 
-    .section-hint {
-      font-size: 12px;
-      color: var(--text-secondary);
-      margin: -4px 0 12px;
-    }
-
-    .nowrap { white-space: nowrap; flex-shrink: 0; }
-
-    /* Left Protocol Directory Rail */
+    /* Left Watchlist Sidebar */
     .search-input {
-      width: 100%;
-      padding: 8px 10px;
-      border-radius: var(--radius-inner);
-      border: 1px solid var(--border-subtle);
-      background: rgba(0, 0, 0, 0.35);
-      color: var(--text-primary);
-      font-size: 12px;
-      outline: none;
-      margin-bottom: 12px;
-      transition-property: border-color, background-color;
-      transition-duration: 150ms;
+      width: 100%; padding: 8px 11px; border-radius: var(--radius-inner);
+      border: 1px solid var(--border-subtle); background: rgba(0, 0, 0, 0.36);
+      color: var(--text-primary); font-size: 13px; outline: none; margin-bottom: 10px;
     }
-    .search-input:focus { border-color: var(--border-active); background: rgba(0, 0, 0, 0.5); }
+    .search-input:focus { border-color: var(--border-active); background: rgba(0, 0, 0, 0.52); }
+
+    .filter-row {
+      display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .filter-chip {
+      padding: 4px 9px; border-radius: 999px; font-size: 11.5px;
+      border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.03);
+      color: var(--text-secondary); cursor: pointer;
+    }
+    .filter-chip.active {
+      background: rgba(255,255,255,0.12); border-color: var(--border-top); color: var(--text-primary);
+    }
 
     .proto-list {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      max-height: calc(100vh - 230px);
-      overflow-y: auto;
-      padding-right: 2px;
+      display: flex; flex-direction: column; gap: 4px;
+      max-height: calc(100vh - 280px); overflow-y: auto; padding-right: 3px;
     }
-
     .proto-row {
-      width: 100%;
-      text-align: left;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 9px 10px;
-      border-radius: var(--radius-inner);
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-secondary);
-      cursor: pointer;
-      transition-property: background-color, border-color, color, transform;
-      transition-duration: 140ms;
-      transition-timing-function: var(--ease);
+      width: 100%; text-align: left;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 10px; border-radius: var(--radius-inner);
+      border: 1px solid transparent; background: transparent;
+      color: var(--text-secondary); cursor: pointer;
+      transition: background-color 130ms var(--ease), border-color 130ms var(--ease), color 130ms var(--ease);
     }
     .proto-row:hover { background: var(--bg-inner-hover); color: var(--text-primary); }
-    .proto-row:active { transform: scale(0.98); }
     .proto-row.selected {
-      background: rgba(255, 255, 255, 0.075);
-      border-color: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.085);
+      border-color: rgba(255, 255, 255, 0.18);
       color: var(--text-primary);
     }
+    .proto-title { font-size: 13.5px; font-weight: 500; display: flex; align-items: center; gap: 7px; }
+    .proto-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .proto-tvl { font-size: 12px; color: var(--text-secondary); text-align: right; white-space: nowrap; }
 
-    .proto-title { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 7px; }
-    .proto-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
-    .proto-tvl { font-size: 11.5px; color: var(--text-secondary); text-align: right; white-space: nowrap; }
-
-    /* Center Stage */
-    .center-stack { display: flex; flex-direction: column; gap: 16px; }
+    /* Center Reading Stage */
+    .center-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 
     .hero-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 14px;
+      display: flex; flex-wrap: wrap; align-items: flex-start;
+      justify-content: space-between; gap: 14px;
     }
-    .hero-title-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .hero-title { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
+    .hero-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .hero-title { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
     .meta-tag {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: var(--text-secondary);
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.045);
-      border: 1px solid var(--border-subtle);
-      white-space: nowrap;
+      font-size: 12px; color: var(--text-secondary);
+      padding: 3px 9px; border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle); white-space: nowrap;
     }
-    .addr-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 6px;
-      padding: 3px 9px;
-      border-radius: 6px;
+    .verdict-headline {
+      margin-top: 10px; font-size: 14.5px; color: #e4e8f0;
+      line-height: 1.5; max-width: 78ch;
+    }
+    .action-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    /* Risk Status Badges */
+    .flag-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 500; white-space: nowrap; flex-shrink: 0;
+      border: 1px solid var(--border-subtle); background: rgba(255, 255, 255, 0.04);
+    }
+    .flag-pill.ok { color: var(--state-ok); background: var(--state-ok-bg); border-color: var(--state-ok-bd); }
+    .flag-pill.warn { color: var(--state-warn); background: var(--state-warn-bg); border-color: var(--state-warn-bd); }
+    .flag-pill.crit { color: var(--state-crit); background: var(--state-crit-bg); border-color: var(--state-crit-bd); }
+
+    /* 4-Card Investor At-A-Glance Grid */
+    .check-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    @media (max-width: 720px) { .check-grid { grid-template-columns: 1fr; } }
+
+    .check-card {
+      padding: 14px 15px;
+      border-radius: var(--radius-inner);
       background: var(--bg-inner);
       border: 1px solid var(--border-subtle);
-      font-size: 11px;
-      color: var(--text-secondary);
+      display: flex; flex-direction: column; gap: 6px;
     }
-    .action-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .check-card.ok { border-left: 3px solid var(--state-ok); }
+    .check-card.warn { border-left: 3px solid var(--state-warn); }
+    .check-card.crit { border-left: 3px solid var(--state-crit); }
 
+    .check-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .check-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .check-verdict { font-size: 15px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.01em; }
+    .check-detail { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
+    .check-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }
+
+    /* Red Flags Card */
+    .flags-list { display: flex; flex-direction: column; gap: 8px; }
+    .flag-row {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding: 11px 13px; border-radius: var(--radius-inner);
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border-subtle);
+    }
+    .flag-row.high { border-color: var(--state-crit-bd); background: rgba(251, 113, 133, 0.06); }
+    .flag-row.medium { border-color: var(--state-warn-bd); background: rgba(251, 191, 36, 0.05); }
+    .flag-row-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+    .flag-row-desc { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+
+    /* Standard 4-column KPI grid (Track Record) */
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
     }
-    @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .kpi-card {
-      padding: 13px 14px;
-      border-radius: var(--radius-inner);
-      background: var(--bg-inner);
-      border: 1px solid var(--border-subtle);
+      padding: 14px 15px; border-radius: var(--radius-inner);
+      background: var(--bg-inner); border: 1px solid var(--border-subtle);
     }
-    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); }
-    .kpi-val { font-size: 18px; font-weight: 600; margin-top: 5px; letter-spacing: -0.02em; }
-    .kpi-meta { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
+    .kpi-label { font-size: 12px; font-weight: 500; color: var(--text-muted); display: flex; align-items: center; gap: 5px; }
+    .kpi-val { font-size: 20px; font-weight: 600; margin-top: 5px; letter-spacing: -0.02em; }
+    .kpi-meta { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
 
-    /* Rendered Forensic Markdown */
-    .md-body { color: #d6dae3; font-size: 13px; line-height: 1.65; }
+    .help-tip {
+      display: inline-grid; place-items: center;
+      width: 16px; height: 16px; border-radius: 999px;
+      border: 1px solid var(--border-top); color: var(--text-muted);
+      font-size: 10.5px; font-weight: 600; cursor: help; flex-shrink: 0;
+    }
+
+    /* Rendered Research Brief Markdown */
+    .md-body { color: #d8dce6; font-size: 14px; line-height: 1.68; max-width: 82ch; }
     .md-body h2 {
-      font-size: 13.5px;
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      color: var(--text-primary);
-      margin: 18px 0 8px;
-      padding-bottom: 6px;
+      font-size: 15px; font-weight: 600; color: var(--text-primary);
+      margin: 20px 0 8px; padding-bottom: 6px;
       border-bottom: 1px solid var(--border-subtle);
     }
-    .md-body h3 { font-size: 12.5px; font-weight: 600; color: #e4e7ef; margin: 14px 0 6px; }
-    .md-body p { margin: 6px 0; }
-    .md-body ul { margin: 6px 0 10px 18px; }
-    .md-body li { margin: 4px 0; }
+    .md-body h3 { font-size: 14px; font-weight: 600; color: #eceff5; margin: 15px 0 6px; }
+    .md-body p { margin: 7px 0; }
+    .md-body ul { margin: 6px 0 12px 20px; }
+    .md-body li { margin: 5px 0; }
     .md-body code {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11.5px;
-      padding: 1px 5px;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, 0.055);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-family: 'JetBrains Mono', monospace; font-size: 12px;
+      padding: 1px 5px; border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       color: #e5e7eb;
     }
 
-    .rcpt-chip {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 6px;
-      margin: 0 2px;
-      border-radius: 5px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: #e2e8f0;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      cursor: pointer;
-      white-space: nowrap;
-      transition-property: background-color, border-color, transform;
-      transition-duration: 120ms;
+    .proof-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 7px; margin: 0 2px; border-radius: 999px;
+      font-size: 11px; font-weight: 500;
+      color: #a7f3d0; background: rgba(52, 211, 153, 0.10);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      cursor: pointer; white-space: nowrap; vertical-align: baseline;
     }
-    .rcpt-chip:hover { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.3); }
-    .rcpt-chip:active { transform: scale(0.96); }
+    .proof-pill:hover { background: rgba(52, 211, 153, 0.20); border-color: rgba(52, 211, 153, 0.5); }
 
     .unv-badge {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 5px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: var(--state-warn);
-      background: rgba(251, 191, 36, 0.1);
-      border: 1px solid rgba(251, 191, 36, 0.25);
+      display: inline-block; padding: 1px 7px; border-radius: 999px;
+      font-size: 11px; font-weight: 500;
+      color: var(--state-warn); background: var(--state-warn-bg);
+      border: 1px solid var(--state-warn-bd);
     }
 
     /* Tables */
-    .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .data-table th {
-      text-align: left;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-muted);
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border-subtle);
-      white-space: nowrap;
+      text-align: left; font-size: 11.5px; font-weight: 600;
+      color: var(--text-muted); padding: 9px 10px;
+      border-bottom: 1px solid var(--border-subtle); white-space: nowrap;
     }
     .data-table td {
-      padding: 9px 10px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-      color: #d6dae3;
-      vertical-align: top;
+      padding: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+      color: #d8dce6; vertical-align: top;
     }
-    .data-table tr:hover td { background: rgba(255, 255, 255, 0.02); }
+    .data-table tr:hover td { background: rgba(255, 255, 255, 0.025); }
 
-    .flag-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      white-space: nowrap;
-      flex-shrink: 0;
+    /* Info Notice */
+    .info-callout {
+      padding: 12px 14px; border-radius: var(--radius-inner);
+      background: rgba(96, 165, 250, 0.08);
+      border: 1px solid rgba(96, 165, 250, 0.24);
+      color: #dbeafe; font-size: 13px; line-height: 1.5;
+      margin-top: 14px;
+    }
+
+    /* Collapsible Advanced Details */
+    details.advanced-box {
+      margin-top: 18px;
       border: 1px solid var(--border-subtle);
-      background: rgba(255, 255, 255, 0.04);
-    }
-    .flag-pill.ok { color: var(--state-ok); border-color: rgba(52, 211, 153, 0.28); }
-    .flag-pill.warn { color: var(--state-warn); border-color: rgba(251, 191, 36, 0.28); }
-    .flag-pill.crit { color: var(--state-crit); border-color: rgba(251, 113, 133, 0.3); }
-
-    /* Adversarial Court Layout */
-    .court-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
-    @media (max-width: 820px) { .court-split { grid-template-columns: 1fr; } }
-
-    .bench-box {
-      padding: 14px;
       border-radius: var(--radius-inner);
-      background: var(--bg-inner);
-      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.02);
+      padding: 12px 14px;
     }
-
-    /* Right Operational Sidebar */
-    .right-stack { display: flex; flex-direction: column; gap: 16px; }
-    .kv-list { display: flex; flex-direction: column; gap: 6px; }
-    .kv-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 10px;
-      padding: 6px 8px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.022);
-      font-size: 11.5px;
+    details.advanced-box summary {
+      cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-secondary);
+      list-style: none; display: flex; align-items: center; justify-content: space-between;
     }
-    .kv-k { color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 11px; }
-    .data-table.compact th, .data-table.compact td { padding: 7px 7px; font-size: 11.5px; }
-    .kv-v { color: var(--text-primary); font-family: 'JetBrains Mono', monospace; font-size: 11px; text-align: right; word-break: break-all; }
+    details.advanced-box summary::-webkit-details-marker { display: none; }
+    details.advanced-box[open] summary { margin-bottom: 12px; color: var(--text-primary); }
 
-    .receipt-tab-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin-bottom: 10px;
-    }
-
-    /* Contagion Graph SVG Container */
+    /* Contagion Graph */
     .graph-stage {
-      width: 100%;
-      height: 320px;
-      border-radius: var(--radius-inner);
-      background: rgba(0, 0, 0, 0.36);
-      border: 1px solid var(--border-subtle);
-      overflow: hidden;
+      width: 100%; height: 340px; border-radius: var(--radius-inner);
+      background: rgba(0, 0, 0, 0.38); border: 1px solid var(--border-subtle); overflow: hidden;
     }
+    .chokepoint-bar { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
 
-    .chokepoint-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-
-    .btn-mini {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border-subtle);
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text-primary);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      cursor: pointer;
-      white-space: nowrap;
-      transition-property: background-color, border-color, transform;
-      transition-duration: 140ms;
-    }
-    .btn-mini:hover { background: rgba(255, 255, 255, 0.11); border-color: var(--border-active); }
-    .btn-mini:active { transform: scale(0.96); }
-
-    .btn.live-on {
-      border-color: rgba(52, 211, 153, 0.42);
-      background: rgba(52, 211, 153, 0.12);
-      color: #d1fae5;
-    }
-
+    /* Add Protocol Form */
     .add-proto-drawer {
-      display: none;
-      margin-bottom: 12px;
-      padding: 12px;
-      border-radius: var(--radius-inner);
-      background: rgba(0, 0, 0, 0.42);
+      display: none; margin-bottom: 12px; padding: 12px;
+      border-radius: var(--radius-inner); background: rgba(0, 0, 0, 0.45);
       border: 1px solid var(--border-top);
     }
     .add-proto-drawer.open { display: block; }
-
     .field-stack { display: flex; flex-direction: column; gap: 8px; }
     .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .field-label {
-      display: block;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-bottom: 3px;
-    }
+    .field-label { display: block; font-size: 11.5px; color: var(--text-muted); margin-bottom: 3px; }
     .field-input, .field-select {
-      width: 100%;
-      padding: 6px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border-subtle);
-      background: rgba(12, 14, 19, 0.9);
-      color: var(--text-primary);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11.5px;
-      outline: none;
+      width: 100%; padding: 7px 9px; border-radius: 6px;
+      border: 1px solid var(--border-subtle); background: rgba(12, 14, 19, 0.95);
+      color: var(--text-primary); font-size: 12px; outline: none;
     }
     .field-input:focus, .field-select:focus { border-color: var(--border-active); }
     .form-error {
-      display: none;
-      padding: 7px 9px;
-      border-radius: 6px;
-      background: rgba(251, 113, 133, 0.12);
-      border: 1px solid rgba(251, 113, 133, 0.35);
-      color: #fecdd3;
-      font-size: 11.5px;
+      display: none; padding: 8px 10px; border-radius: 6px;
+      background: var(--state-crit-bg); border: 1px solid var(--state-crit-bd);
+      color: #fecdd3; font-size: 12px;
     }
 
     .action-result-box {
-      display: none;
-      margin-top: 14px;
-      padding: 12px 14px;
-      border-radius: var(--radius-inner);
-      background: rgba(0, 0, 0, 0.38);
-      border: 1px solid var(--border-top);
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-    .action-result-box pre {
-      margin-top: 8px;
-      white-space: pre-wrap;
-      word-break: break-word;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11.5px;
-      color: var(--text-primary);
+      display: none; margin-top: 14px; padding: 12px 14px;
+      border-radius: var(--radius-inner); background: rgba(0, 0, 0, 0.40);
+      border: 1px solid var(--border-top); font-size: 12.5px; color: var(--text-secondary);
+      white-space: pre-wrap; word-break: break-word;
     }
 
-    .watchdog-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
+    /* Slide-Over Proof & Live Monitor Drawer */
+    .drawer-backdrop {
+      position: fixed; inset: 0; z-index: 70;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(4px);
+      display: none;
     }
-    .activity-feed {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 220px;
-      overflow-y: auto;
-      margin-top: 10px;
+    .drawer-backdrop.open { display: block; }
+
+    .proof-drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; z-index: 80;
+      width: min(460px, 100vw);
+      background: rgba(12, 14, 19, 0.97);
+      border-left: 1px solid var(--border-top);
+      box-shadow: -20px 0 48px rgba(0, 0, 0, 0.65);
+      display: flex; flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 200ms var(--ease);
     }
+    .proof-drawer.open { transform: translateX(0); }
+
+    .drawer-header {
+      padding: 16px 18px; border-bottom: 1px solid var(--border-subtle);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .drawer-tabs {
+      display: flex; gap: 4px; padding: 10px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .drawer-tab {
+      padding: 6px 11px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--text-secondary); font-size: 12px;
+      font-weight: 500; cursor: pointer;
+    }
+    .drawer-tab.active {
+      background: rgba(255, 255, 255, 0.1); border-color: var(--border-top); color: var(--text-primary);
+    }
+    .drawer-body {
+      padding: 16px 18px; overflow-y: auto; flex: 1;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+
+    .kv-list { display: flex; flex-direction: column; gap: 6px; }
+    .kv-row {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+      padding: 7px 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.028); font-size: 12px;
+    }
+    .kv-k { color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+    .kv-v { color: var(--text-primary); font-family: 'JetBrains Mono', monospace; font-size: 11.5px; text-align: right; word-break: break-all; }
+
+    .receipt-tab-strip { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+
+    .watchdog-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .activity-feed { display: flex; flex-direction: column; gap: 7px; max-height: 300px; overflow-y: auto; margin-top: 10px; }
     .activity-item {
-      padding: 7px 9px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid var(--border-subtle);
-      font-size: 11.5px;
+      padding: 8px 10px; border-radius: 7px;
+      background: rgba(255, 255, 255, 0.028); border: 1px solid var(--border-subtle); font-size: 12px;
     }
-    .activity-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: var(--text-primary);
-    }
-    .activity-detail {
-      margin-top: 3px;
-      color: var(--text-secondary);
-      font-size: 11.5px;
-      word-break: break-word;
-    }
+    .activity-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 500; color: var(--text-primary); font-size: 12px; }
+    .activity-detail { margin-top: 3px; color: var(--text-secondary); font-size: 12px; word-break: break-word; }
 
     .toast {
-      position: fixed;
-      right: 22px;
-      bottom: 22px;
-      z-index: 90;
-      padding: 10px 14px;
-      border-radius: 10px;
-      background: rgba(15, 18, 24, 0.92);
-      border: 1px solid var(--border-active);
-      backdrop-filter: blur(14px);
-      font-size: 12px;
-      color: var(--text-primary);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-      display: none;
+      position: fixed; right: 22px; bottom: 22px; z-index: 95;
+      padding: 11px 15px; border-radius: 10px;
+      background: rgba(15, 18, 24, 0.95); border: 1px solid var(--border-active);
+      backdrop-filter: blur(14px); font-size: 12.5px; color: var(--text-primary);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); display: none; max-width: 420px;
     }
 
-    /* Subtle custom scrollbars */
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
   </style>
 </head>
 <body>
-  <!-- Fixed Pill Top Navigation -->
+  <!-- Top Navigation -->
   <div class="top-nav-wrap">
-    <nav class="top-nav" aria-label="Primary Console Navigation">
+    <nav class="top-nav" aria-label="Primary Navigation">
       <div class="brand">
-        <div class="brand-mark mono">CX</div>
+        <div class="brand-mark mono" aria-hidden="true">CX</div>
         <span class="brand-name">Crux</span>
-        <span class="brand-ver mono">v2.0</span>
       </div>
 
       <div class="nav-tabs" role="tablist">
-        <button class="nav-tab active" data-view="vault" onclick="switchView('vault')">Forensic Vault</button>
-        <button class="nav-tab" data-view="court" onclick="switchView('court')">Blind Court</button>
-        <button class="nav-tab" data-view="contagion" onclick="switchView('contagion')">Contagion</button>
-        <button class="nav-tab" data-view="scoreboard" onclick="switchView('scoreboard')">Scoreboard</button>
-        <button class="nav-tab" data-view="baselines" onclick="switchView('baselines')">Baselines</button>
+        <button class="nav-tab active" role="tab" aria-selected="true" data-view="vault" onclick="switchView('vault')">Research</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="court" onclick="switchView('court')">Bull vs. Bear</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="contagion" onclick="switchView('contagion')">Domino Risk</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="scoreboard" onclick="switchView('scoreboard')">Track Record</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="baselines" onclick="switchView('baselines')">Market Odds</button>
       </div>
 
       <div class="nav-right">
-        <div class="status-chip mono" id="global-gate-chip">
+        <button class="status-chip" id="global-gate-chip" onclick="openDrawer('system')" title="Every number in Crux reports is automatically fact-checked against live on-chain receipts (Gate D2). Click for system health.">
           <span class="dot ok"></span>
-          <span>GATE D2: LOADING</span>
-        </div>
-        <button class="btn" id="btn-watchdog-nav" onclick="toggleWatchdog()">
-          <span class="dot warn" id="watchdog-nav-dot"></span>
-          <span id="watchdog-nav-label">24/7 Watchdog: OFF</span>
+          <span>Fact-Checking...</span>
         </button>
-        <button class="btn" id="btn-watch-sweep" onclick="triggerWatchSweep()">Watch Sweep</button>
+        <button class="btn" id="btn-watchdog-nav" onclick="toggleWatchdog()" title="Turn on 24/7 background monitoring with instant Telegram alerts on critical security or liquidity shifts.">
+          <span class="dot warn" id="watchdog-nav-dot"></span>
+          <span id="watchdog-nav-label">24/7 Alerts: OFF</span>
+        </button>
+        <button class="btn" id="btn-watch-sweep" onclick="triggerWatchSweep()" title="Check live on-chain and market changes for the selected token right now ($0 LLM cost).">Check Now</button>
+        <button class="btn-mini" id="btn-open-guide" onclick="toggleWelcomeStrip(true)" title="Show quick-start guide" aria-label="Show quick-start guide">? Guide</button>
       </div>
     </nav>
   </div>
 
-  <!-- Centered Framed Workspace -->
+  <!-- Main Workspace -->
   <main class="workspace-frame">
+    <!-- Dismissible 3-Step Quick-Start Banner -->
+    <section id="welcome-strip" class="glass-shell welcome-strip" aria-label="Quick Start Guide">
+      <div class="glass-inner" style="padding:14px 18px;">
+        <div class="section-head" style="margin-bottom:2px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="section-title">How to use Crux</span>
+            <span style="font-size:12.5px;color:var(--text-secondary);">Fact-checked crypto due diligence + 24/7 Telegram risk alerts. Every number links to live on-chain proof.</span>
+          </div>
+          <button class="btn-mini" onclick="toggleWelcomeStrip(false)">Hide guide</button>
+        </div>
+        <div class="welcome-grid">
+          <div class="welcome-step">
+            <div class="welcome-step-title"><span class="step-num mono">1</span>Check safety &amp; liquidity first</div>
+            <p>Pick any token on the left to see if devs can change the contract, how much TVL is real, and whether you can sell $250K safely.</p>
+          </div>
+          <div class="welcome-step">
+            <div class="welcome-step-title"><span class="step-num mono">2</span>Stress-test with Bull vs. Bear</div>
+            <p>Click <strong>Bull vs. Bear</strong> to pit two blind AIs against each other, or open <strong>Domino Risk</strong> to spot shared ecosystem single points of failure.</p>
+          </div>
+          <div class="welcome-step">
+            <div class="welcome-step-title"><span class="step-num mono">3</span>Turn on 24/7 Alerts</div>
+            <p>Flip <strong>24/7 Alerts</strong> on in the top bar. Crux filters out 90%+ market noise for free and messages Telegram only on real threats.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <div class="console-grid">
-      <!-- LEFT RAIL: Protocol Watchlist Directory -->
-      <aside class="glass-shell">
-        <div class="glass-inner">
-          <div class="micro-label">
-            <span>WATCHLIST REGISTRY</span>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="num" id="proto-count">0</span>
-              <button class="btn-mini" id="btn-toggle-add-proto" onclick="toggleAddProtoDrawer()">+ Add</button>
-            </div>
+      <!-- LEFT SIDEBAR: Watchlist -->
+      <aside class="glass-shell" aria-label="Token Watchlist">
+        <div class="glass-inner" style="padding:15px;">
+          <div class="section-head" style="margin-bottom:10px;">
+            <span class="section-title" style="font-size:14px;">Watchlist (<span class="num" id="proto-count">0</span>)</span>
+            <button class="btn-mini" id="btn-toggle-add-proto" onclick="toggleAddProtoDrawer()">+ Add Token</button>
           </div>
 
           <div id="add-proto-drawer" class="add-proto-drawer">
             <div class="field-stack">
               <div class="form-grid-2">
                 <div>
-                  <label class="field-label" for="add-slug">Slug</label>
-                  <input id="add-slug" class="field-input" type="text" placeholder="morpho" />
+                  <label class="field-label" for="add-slug">ID Slug</label>
+                  <input id="add-slug" class="field-input mono" type="text" placeholder="morpho" />
                 </div>
                 <div>
-                  <label class="field-label" for="add-name">Name</label>
+                  <label class="field-label" for="add-name">Token Name</label>
                   <input id="add-name" class="field-input" type="text" placeholder="Morpho" />
                 </div>
               </div>
               <div class="form-grid-2">
                 <div>
-                  <label class="field-label" for="add-chain">Chain</label>
+                  <label class="field-label" for="add-chain">Network</label>
                   <select id="add-chain" class="field-select">
-                    <option value="eip155:1">eip155:1 (ETH)</option>
-                    <option value="eip155:42161">eip155:42161 (ARB)</option>
-                    <option value="eip155:8453">eip155:8453 (BASE)</option>
-                    <option value="solana:mainnet-beta">solana:mainnet</option>
-                    <option value="hyperliquid:l1">hyperliquid:l1</option>
+                    <option value="eip155:1">Ethereum</option>
+                    <option value="eip155:42161">Arbitrum</option>
+                    <option value="eip155:8453">Base</option>
+                    <option value="solana:mainnet-beta">Solana</option>
+                    <option value="hyperliquid:l1">Hyperliquid</option>
                   </select>
                 </div>
                 <div>
-                  <label class="field-label" for="add-category">Category</label>
+                  <label class="field-label" for="add-category">Sector</label>
                   <select id="add-category" class="field-select">
-                    <option value="lending">lending</option>
-                    <option value="dex">dex</option>
-                    <option value="perps">perps</option>
-                    <option value="lst">lst</option>
-                    <option value="stablecoin">stablecoin</option>
-                    <option value="l2">l2</option>
-                    <option value="defi">defi</option>
+                    <option value="lending">Lending</option>
+                    <option value="dex">DEX</option>
+                    <option value="perps">Perps</option>
+                    <option value="lst">Liquid Staking</option>
+                    <option value="stablecoin">Stablecoin</option>
+                    <option value="l2">Layer 2</option>
+                    <option value="defi">DeFi</option>
                   </select>
                 </div>
               </div>
               <div>
-                <label class="field-label" for="add-address">Token / Contract Address</label>
-                <input id="add-address" class="field-input" type="text" placeholder="0x... or Solana base58" />
+                <label class="field-label" for="add-address">Contract / Mint Address</label>
+                <input id="add-address" class="field-input mono" type="text" placeholder="0x... or Solana address" />
               </div>
               <div class="form-grid-2">
                 <div>
-                  <label class="field-label" for="add-defillama">DefiLlama</label>
-                  <input id="add-defillama" class="field-input" type="text" placeholder="optional" />
+                  <label class="field-label" for="add-defillama">DefiLlama Slug</label>
+                  <input id="add-defillama" class="field-input mono" type="text" placeholder="optional" />
                 </div>
                 <div>
-                  <label class="field-label" for="add-cex">CEX Pair</label>
-                  <input id="add-cex" class="field-input" type="text" placeholder="MORPHO/USDT" />
+                  <label class="field-label" for="add-cex">Exchange Pair</label>
+                  <input id="add-cex" class="field-input mono" type="text" placeholder="MORPHO/USDT" />
                 </div>
               </div>
               <div>
                 <label class="field-label" for="add-github">GitHub Repo (owner/repo)</label>
-                <input id="add-github" class="field-input" type="text" placeholder="optional" />
+                <input id="add-github" class="field-input mono" type="text" placeholder="optional" />
               </div>
               <div id="add-proto-error" class="form-error"></div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
@@ -798,69 +720,93 @@
             </div>
           </div>
 
-          <input id="proto-search" class="search-input mono" type="text" placeholder="Filter slug, chain, tier..." oninput="renderProtocolList()" />
+          <input id="proto-search" class="search-input" type="text" aria-label="Search watchlist tokens" placeholder="Search token or chain..." oninput="renderProtocolList()" />
+          <div class="filter-row" role="group" aria-label="Filter watchlist">
+            <button class="filter-chip active" data-filter="all" onclick="setProtoFilter('all')">All</button>
+            <button class="filter-chip" data-filter="flagged" onclick="setProtoFilter('flagged')">Flagged</button>
+            <button class="filter-chip" data-filter="eth" onclick="setProtoFilter('eth')">Ethereum</button>
+            <button class="filter-chip" data-filter="l2" onclick="setProtoFilter('l2')">L2s</button>
+            <button class="filter-chip" data-filter="sol" onclick="setProtoFilter('sol')">Solana</button>
+          </div>
           <div id="proto-list" class="proto-list"></div>
         </div>
       </aside>
 
-      <!-- CENTER STAGE -->
+      <!-- MAIN READING STAGE -->
       <section class="center-stack">
-        <!-- VIEW 1: FORENSIC VAULT -->
+        <!-- VIEW 1: TOKEN RESEARCH -->
         <div id="view-vault" class="center-stack">
+          <!-- Verdict & 4-Card Investor Summary -->
           <div class="glass-shell">
             <div class="glass-inner">
               <div class="hero-header">
-                <div>
+                <div style="min-width:0;flex:1;">
                   <div class="hero-title-row">
-                    <h1 class="hero-title" id="p-name">Loading protocol...</h1>
-                    <span class="meta-tag" id="p-tier-cat">loading</span>
+                    <h1 class="hero-title" id="p-name">Loading...</h1>
+                    <span class="meta-tag" id="p-tier-cat">Loading</span>
+                    <span class="flag-pill ok" id="p-risk-pill"><span class="dot ok"></span>Checking</span>
                   </div>
-                  <div class="addr-pill mono" id="p-canonical">—</div>
+                  <p class="verdict-headline" id="p-verdict-headline">Loading verified on-chain summary...</p>
                 </div>
                 <div class="action-bar">
-                  <a id="p-tradoor-link" class="btn" href="#" target="_blank" rel="noopener">Open Tradoor Chart ↗</a>
-                  <button class="btn primary" id="btn-run-audit" onclick="triggerLiveAudit()">Run Live Audit</button>
-                  <button class="btn" id="btn-run-court" onclick="triggerLiveCourt()">Convene Blind Court</button>
+                  <button class="btn primary" id="btn-run-audit" onclick="triggerLiveAudit()">Refresh Live Data</button>
+                  <button class="btn" id="btn-run-court" onclick="triggerLiveCourt()">Bull vs. Bear</button>
+                  <a id="p-tradoor-link" class="btn" href="#" target="_blank" rel="noopener">Open Chart ↗</a>
+                  <button class="btn" id="btn-inspect-proof" onclick="openDrawer('proof')"><span>Verify Proof (<span id="btn-proof-count">0</span>)</span></button>
                 </div>
               </div>
 
-              <div class="kpi-grid" style="margin-top:16px;" id="p-kpi-grid"></div>
+              <!-- 4 Plain-English Investor Check Cards -->
+              <div class="check-grid" id="p-check-grid"></div>
             </div>
           </div>
 
+          <!-- Red Flags / Things to Watch -->
+          <div class="glass-shell" id="p-flags-card">
+            <div class="glass-inner">
+              <div class="section-head">
+                <h2 class="section-title">Key Warnings &amp; Things to Watch</h2>
+                <span class="meta-tag" id="p-flags-count">0 flags</span>
+              </div>
+              <div id="p-flags-list" class="flags-list"></div>
+            </div>
+          </div>
+
+          <!-- AI Research Brief -->
           <div class="glass-shell">
             <div class="glass-inner">
-              <div class="micro-label">
-                <span>Forensic Dossier</span>
-                <span class="flag-pill ok" id="dossier-gate-pill"><span class="dot ok"></span>GATE D2 VERIFIED</span>
+              <div class="section-head">
+                <h2 class="section-title">Fact-Checked Research Brief</h2>
+                <span class="flag-pill ok" id="dossier-gate-pill" title="Every number in this report passed automated comparison against live blockchain and exchange receipts."><span class="dot ok"></span>Fact-Checked</span>
               </div>
-              <p class="section-hint">Receipt-locked audit synthesis. Click any <code>[E-...]</code> receipt chip to verify SHA-256 provenance.</p>
+              <p class="section-sub">Click any green <strong>✓ Proof</strong> badge to inspect the exact live blockchain or exchange record behind that number.</p>
               <div id="p-dossier-md" class="md-body"></div>
             </div>
           </div>
 
+          <!-- 90-Day Unlock & Crash Stress Test -->
           <div class="glass-shell">
             <div class="glass-inner">
-              <div class="micro-label">
-                <span>Mechanism Stress Simulator</span>
-                <span class="mono nowrap" id="sim-calc-id">—</span>
+              <div class="section-head">
+                <h2 class="section-title">90-Day Unlock &amp; Crash Stress Test</h2>
+                <span class="meta-tag mono nowrap" id="sim-calc-id">—</span>
               </div>
-              <p class="section-hint">Deterministic 4-regime Decimal simulation (Base Case, Adverse Unlock Overhang, Liquidity Crunch -30%, Severe Reflexive -50%) with cryptographic CalcReceipt.</p>
-              <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
-                <label class="mono" style="font-size:11px;color:var(--text-secondary);">Monthly Unlock Overhang ($):</label>
-                <input id="sim-unlock-input" class="search-input mono" style="width:160px;margin:0;" type="number" value="5000000" step="1000000" />
-                <button class="btn" onclick="reloadProtocolDetail()">Re-Simulate</button>
+              <p class="section-sub">Tests whether protocol fees and live orderbook depth can absorb monthly token unlocks if crypto liquidity drops 30%–50%.</p>
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+                <label for="sim-unlock-input" style="font-size:12.5px;color:var(--text-secondary);">Assumed Monthly Token Unlocks ($):</label>
+                <input id="sim-unlock-input" class="search-input mono" style="width:165px;margin:0;" type="number" value="5000000" step="1000000" />
+                <button class="btn" onclick="reloadProtocolDetail()">Recalculate</button>
               </div>
               <div style="overflow-x:auto;">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Scenario (90d)</th>
-                      <th>Proj. Fees</th>
-                      <th>Unlock Sell</th>
+                      <th>Market Scenario (90 Days)</th>
+                      <th>Expected Fees</th>
+                      <th>Unlock Selling</th>
                       <th>Net Flow</th>
-                      <th>Est. Slippage</th>
-                      <th>Status</th>
+                      <th>Exit Slippage</th>
+                      <th>Resilience</th>
                     </tr>
                   </thead>
                   <tbody id="sim-table-body"></tbody>
@@ -870,41 +816,41 @@
           </div>
         </div>
 
-        <!-- VIEW 2: ADVERSARIAL BLIND COURT -->
+        <!-- VIEW 2: BULL VS. BEAR DEBATE -->
         <div id="view-court" class="center-stack" style="display:none;">
           <div class="glass-shell">
             <div class="glass-inner">
               <div class="hero-header">
-                <div>
-                  <h2 class="hero-title" id="court-title">Blind Bull vs. Bear Court</h2>
-                  <p style="color:var(--text-secondary);font-size:12.5px;margin-top:6px;">
-                    Isolated parallel <span class="mono">deepseek-v4-1-flash-uncensored</span> Blue/Red benches → Gate D1 → distinct-family <span class="mono">glm-5-3-flash-uncensored</span> Judge (FinCom Disagree-or-Commit) → Gate D2.
+                <div style="max-width:68ch;">
+                  <h2 class="hero-title" id="court-title">Bull vs. Bear Debate</h2>
+                  <p style="color:var(--text-secondary);font-size:13px;margin-top:6px;">
+                    Two separate AI analysts argue the strongest Bull case and Bear case independently using only verified receipts. A different Judge AI then calls out the exact unresolved question that matters.
                   </p>
                 </div>
-                <button class="btn primary" id="btn-court-tab" onclick="triggerLiveCourt()">Run Live Court on Selected Coin</button>
+                <button class="btn primary" id="btn-court-tab" onclick="triggerLiveCourt()">Start Bull vs. Bear Debate</button>
               </div>
-              <div id="court-content" class="md-body" style="margin-top:14px;"></div>
+              <div id="court-content" class="md-body" style="margin-top:16px;"></div>
             </div>
           </div>
         </div>
 
-        <!-- VIEW 3: DUCKDB CONTAGION GRAPH -->
+        <!-- VIEW 3: DOMINO RISK (CONTAGION) -->
         <div id="view-contagion" class="center-stack" style="display:none;">
           <div class="glass-shell">
             <div class="glass-inner">
-              <div class="micro-label">
-                <span>Contagion Blast Radius</span>
-                <span class="mono nowrap" id="contagion-latency">— ms</span>
+              <div class="section-head">
+                <h2 class="section-title">Domino Risk Map</h2>
+                <span class="meta-tag mono nowrap" id="contagion-latency">— ms</span>
               </div>
-              <p class="section-hint">DuckDB recursive cross-protocol dependency graph across oracles, LSTs, stablecoins, and shared multisig admins.</p>
+              <p class="section-sub">Click any major crypto building block below (oracle, stablecoin, liquid staking token, or shared admin) to see which tokens in your watchlist would be hit if it failed.</p>
               <div class="chokepoint-bar" id="chokepoint-pills"></div>
               <div class="graph-stage">
-                <svg id="contagion-svg" width="100%" height="100%" viewBox="0 0 820 320"></svg>
+                <svg id="contagion-svg" width="100%" height="100%" viewBox="0 0 820 340" role="img" aria-label="Domino risk dependency graph"></svg>
               </div>
-              <div style="margin-top:14px;overflow-x:auto;">
+              <div style="margin-top:16px;overflow-x:auto;">
                 <table class="data-table">
                   <thead>
-                    <tr><th>Exposed Protocol</th><th>Hops</th><th>Compounded Exposure</th><th>Dependency Path</th></tr>
+                    <tr><th>Affected Token</th><th>Hops Away</th><th>Estimated Exposure</th><th>How It Connects</th></tr>
                   </thead>
                   <tbody id="contagion-table-body"></tbody>
                 </table>
@@ -913,139 +859,171 @@
           </div>
         </div>
 
-        <!-- VIEW 4: SCOREBOARD & FORWARD SHADOW RATCHET -->
+        <!-- VIEW 4: AI TRACK RECORD (SCOREBOARD) -->
         <div id="view-scoreboard" class="center-stack" style="display:none;">
           <div class="glass-shell">
             <div class="glass-inner">
-              <div class="micro-label">
-                <span>Calibration &amp; Ratchet</span>
-                <span class="flag-pill ok" id="ledger-chain-pill"><span class="dot ok"></span>SHA-256 CHAIN INTACT</span>
+              <div class="section-head">
+                <h2 class="section-title">AI Track Record &amp; Prediction Ledger</h2>
+                <span class="flag-pill ok" id="ledger-chain-pill"><span class="dot ok"></span>Tamper-Proof Chain Intact</span>
               </div>
+              <p class="section-sub">Every time Crux analyzes a token, it locks a 30-day testable prediction into a tamper-proof ledger and grades itself against real-world outcomes.</p>
+
               <div class="action-bar" style="margin-bottom:14px;">
-                <button class="btn" id="btn-resolve-preview" onclick="triggerResolve(true)">Preview Live Oracles</button>
-                <button class="btn primary" id="btn-resolve-commit" onclick="triggerResolve(false)">Commit Due Resolutions</button>
-                <button class="btn" id="btn-propose-shadow" onclick="triggerProposeShadow()">Propose Shadow Candidate</button>
-                <button class="btn" id="btn-draft-postmortem" onclick="triggerMetaPostmortem()">Draft Meta-Postmortem PR</button>
+                <button class="btn" id="btn-resolve-preview" onclick="triggerResolve(true)">Preview Ready Outcomes</button>
+                <button class="btn primary" id="btn-resolve-commit" onclick="triggerResolve(false)">Grade Settled Predictions</button>
+                <button class="btn" onclick="openDrawer('watchdog')">View 24/7 Alerts Log</button>
               </div>
+
               <div class="kpi-grid" id="scoreboard-kpis"></div>
-              <div id="scoreboard-action-output" class="action-result-box"></div>
-              <div style="margin-top:18px;">
-                <div class="micro-label"><span>Shadow Playbook Candidates</span></div>
-                <p class="section-hint">Prospective forward-only candidates (zero historical replay — Gate V5.1).</p>
+              <div id="scoreboard-zero-banner" class="info-callout" style="display:none;"></div>
+              <div id="scoreboard-action-output" class="action-result-box mono"></div>
+
+              <div style="margin-top:20px;">
+                <div class="section-head"><h3 class="section-title" style="font-size:14px;">Locked Forward Predictions</h3></div>
                 <div style="overflow-x:auto;">
-                  <table class="data-table compact">
-                    <thead><tr><th>Trial</th><th>Candidate ID</th><th>Status</th><th>Created UTC</th><th>Pairs</th><th>Gate</th></tr></thead>
-                    <tbody id="ratchet-table-body"></tbody>
-                  </table>
-                </div>
-              </div>
-              <div style="margin-top:18px;">
-                <div class="micro-label"><span>Recent Forecast Commits</span></div>
-                <div style="overflow-x:auto;">
-                  <table class="data-table compact">
-                    <thead><tr><th>Contract</th><th>Protocol</th><th>Prediction</th><th>Model / Base</th><th>Resolve</th></tr></thead>
+                  <table class="data-table">
+                    <thead><tr><th>ID</th><th>Token</th><th>Testable Prediction</th><th>Crux vs. Market</th><th>Settles On</th></tr></thead>
                     <tbody id="ledger-table-body"></tbody>
                   </table>
                 </div>
               </div>
+
+              <!-- Advanced Shadow Ratchet Controls (Collapsed by Default) -->
+              <details class="advanced-box">
+                <summary>
+                  <span>Advanced: AI Prompt Challenger Testing (Shadow Ratchet)</span>
+                  <span style="font-size:11.5px;color:var(--text-muted);">Click to expand</span>
+                </summary>
+                <p class="section-sub" style="margin-bottom:10px;">Test improved research playbooks strictly on future predictions (never fake backtesting). Candidates require human approval and statistical proof before promotion.</p>
+                <div class="action-bar" style="margin-bottom:12px;">
+                  <button class="btn" id="btn-propose-shadow" onclick="triggerProposeShadow()">Propose Shadow Candidate</button>
+                  <button class="btn" id="btn-draft-postmortem" onclick="triggerMetaPostmortem()">Draft Meta-Postmortem PR</button>
+                </div>
+                <div style="overflow-x:auto;">
+                  <table class="data-table">
+                    <thead><tr><th>Trial</th><th>Candidate ID</th><th>Status</th><th>Created UTC</th><th>Settled Pairs</th><th>Action</th></tr></thead>
+                    <tbody id="ratchet-table-body"></tbody>
+                  </table>
+                </div>
+              </details>
             </div>
           </div>
         </div>
 
-        <!-- VIEW 5: LIVE MARKET BASELINES & WATCHDOG -->
+        <!-- VIEW 5: MARKET ODDS (BASELINES) -->
         <div id="view-baselines" class="center-stack" style="display:none;">
           <div class="glass-shell">
             <div class="glass-inner">
               <div class="hero-header">
                 <div>
-                  <h2 class="hero-title">Polymarket · Kalshi · Deribit Options IV</h2>
-                  <p style="color:var(--text-secondary);font-size:12.5px;margin-top:4px;">Live real-money probability anchors backing forecast baselines.</p>
+                  <h2 class="hero-title">Live Market Odds</h2>
+                  <p style="color:var(--text-secondary);font-size:13px;margin-top:4px;">Real-money implied probabilities from Polymarket, Kalshi, and Deribit options that Crux benchmarks its own forecasts against.</p>
                 </div>
                 <button class="btn primary" id="btn-refresh-baselines" onclick="loadBaselines()">Refresh Live Odds</button>
               </div>
-              <div style="margin-top:14px;overflow-x:auto;">
+              <div style="margin-top:16px;overflow-x:auto;">
                 <table class="data-table">
-                  <thead><tr><th>Venue</th><th>Implied p_baseline</th><th>Receipt</th><th>Market / Strike</th></tr></thead>
-                  <tbody id="baselines-table-body"><tr><td colspan="4" style="color:var(--text-muted);">Click "Refresh Live Odds" or open tab to fetch live real-money anchors...</td></tr></tbody>
+                  <thead><tr><th>Venue</th><th>Implied Odds</th><th>Proof ID</th><th>Market Question / Strike</th></tr></thead>
+                  <tbody id="baselines-table-body"><tr><td colspan="4" style="color:var(--text-muted);">Click "Refresh Live Odds" to fetch live Polymarket, Kalshi, and Deribit options probabilities.</td></tr></tbody>
                 </table>
               </div>
             </div>
           </div>
         </div>
       </section>
-
-      <!-- RIGHT OPERATIONAL SIDEBAR -->
-      <aside class="right-rail right-stack">
-        <div class="glass-shell">
-          <div class="glass-inner">
-            <div class="micro-label">
-              <span>SHA-256 RECEIPT INSPECTOR</span>
-              <span class="mono" id="rcpt-count-badge">0</span>
-            </div>
-            <div class="receipt-tab-strip" id="rcpt-tabs"></div>
-            <div id="rcpt-inspector-body" class="kv-list">
-              <div style="color:var(--text-muted);font-size:12px;">Select any protocol or click an [E-...] chip to verify provenance.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="glass-shell">
-          <div class="glass-inner">
-            <div class="micro-label">
-              <span>BI-TEMPORAL ACTIVE CLAIMS</span>
-              <span class="mono" id="claims-count-badge">0</span>
-            </div>
-            <div id="claims-body" class="kv-list"></div>
-          </div>
-        </div>
-
-        <div class="glass-shell">
-          <div class="glass-inner">
-            <div class="micro-label">
-              <span>24/7 Watchdog &amp; Feed</span>
-              <span class="flag-pill warn" id="watchdog-state-pill"><span class="dot warn"></span>IDLE</span>
-            </div>
-            <div class="watchdog-controls">
-              <select id="watchdog-interval" class="field-select" aria-label="Watchdog polling interval" style="flex:1;">
-                <option value="300" selected>Every 5 min (300s)</option>
-                <option value="900">Every 15 min (900s)</option>
-                <option value="1800">Every 30 min (1800s)</option>
-                <option value="60">Every 1 min (60s)</option>
-              </select>
-              <button class="btn primary" id="btn-watchdog-side" onclick="toggleWatchdog()">Start Loop</button>
-            </div>
-            <div class="kv-list" id="watchdog-loop-meta"></div>
-            <div class="activity-feed" id="watchdog-activity-feed">
-              <div style="color:var(--text-muted);font-size:11.5px;">No watchdog activity logged yet. Start the 24/7 loop or click Watch Sweep.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="glass-shell">
-          <div class="glass-inner">
-            <div class="micro-label"><span>SECURITY &amp; WATCHDOG PERIMETER</span></div>
-            <div class="kv-list" id="perimeter-stats"></div>
-          </div>
-        </div>
-      </aside>
     </div>
   </main>
 
-  <div id="toast" class="toast mono"></div>
+  <!-- Slide-Over Drawer: On-Chain Proof, 24/7 Alerts Log, System Health -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true" onclick="closeDrawer()"></div>
+  <aside id="proof-drawer" class="proof-drawer" role="dialog" aria-modal="true" aria-hidden="true" inert aria-label="Proof and Live Monitor Drawer">
+    <div class="drawer-header">
+      <strong style="font-size:14.5px;">On-Chain Proof &amp; Live Monitor</strong>
+      <button class="btn-mini" id="btn-close-drawer" onclick="closeDrawer()" aria-label="Close drawer">Close ✕</button>
+    </div>
+    <div class="drawer-tabs" role="tablist">
+      <button class="drawer-tab active" data-dtab="proof" onclick="switchDrawerTab('proof')">On-Chain Proof (<span id="rcpt-count-badge">0</span>)</button>
+      <button class="drawer-tab" data-dtab="watchdog" onclick="switchDrawerTab('watchdog')">24/7 Alerts</button>
+      <button class="drawer-tab" data-dtab="system" onclick="switchDrawerTab('system')">System Health</button>
+    </div>
+    <div class="drawer-body">
+      <!-- Drawer Tab 1: SHA-256 Receipts & Tracked Claims -->
+      <div id="dpanel-proof">
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">Every number in this token's report is cryptographically hashed from a live RPC, explorer, or exchange response.</p>
+        <div class="receipt-tab-strip" id="rcpt-tabs"></div>
+        <div id="rcpt-inspector-body" class="kv-list">
+          <div style="color:var(--text-muted);font-size:12px;">Click any ✓ Proof badge to inspect its SHA-256 receipt.</div>
+        </div>
+        <div style="margin-top:18px;">
+          <div class="micro-label"><span>Tracked Live Metrics</span><span class="mono" id="claims-count-badge">0</span></div>
+          <div id="claims-body" class="kv-list"></div>
+        </div>
+      </div>
+
+      <!-- Drawer Tab 2: 24/7 Watchdog & Telegram Feed -->
+      <div id="dpanel-watchdog" style="display:none;">
+        <div class="section-head" style="margin-bottom:8px;">
+          <span style="font-size:13.5px;font-weight:600;">24/7 Background Monitor</span>
+          <span class="flag-pill warn" id="watchdog-state-pill"><span class="dot warn"></span>IDLE</span>
+        </div>
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">Monitors contracts, liquidity, and TVL silently. Sends a Telegram alert only when a material or critical change breaks through the noise filter.</p>
+        <div class="watchdog-controls">
+          <select id="watchdog-interval" class="field-select" aria-label="Alert check frequency" style="flex:1;">
+            <option value="300" selected>Check every 5 min</option>
+            <option value="900">Check every 15 min</option>
+            <option value="1800">Check every 30 min</option>
+            <option value="60">Check every 1 min</option>
+          </select>
+          <button class="btn primary" id="btn-watchdog-side" onclick="toggleWatchdog()">Start Alerts</button>
+        </div>
+        <div class="kv-list" id="watchdog-loop-meta"></div>
+        <div class="activity-feed" id="watchdog-activity-feed">
+          <div style="color:var(--text-muted);font-size:12px;">No monitoring activity yet. Start 24/7 Alerts or click Check Now.</div>
+        </div>
+      </div>
+
+      <!-- Drawer Tab 3: System Integrity & Security -->
+      <div id="dpanel-system" style="display:none;">
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">Live integrity checks across your 50-token vault, tamper-proof prediction chain, and daily AI spend cap.</p>
+        <div class="kv-list" id="perimeter-stats"></div>
+      </div>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     const state = {
       view: 'vault',
       protocols: [],
+      protoFilter: 'all',
       selectedSlug: 'aave',
       detail: null,
       selectedReceiptId: null,
       overview: null,
       contagionOrigin: 'oracle:chainlink',
       baselinesLoaded: false,
+      watchdogRunning: false,
     };
 
-    function showToast(msg, ms = 3600) {
+    const CHOKEPOINT_LABELS = {
+      'oracle:chainlink': 'Chainlink Oracle',
+      'oracle:pyth': 'Pyth Oracle',
+      'stablecoin:usdc': 'USDC Stablecoin',
+      'stablecoin:usdt': 'USDT Stablecoin',
+      'lido': 'Lido (stETH)',
+      'eigenlayer': 'EigenLayer',
+      'jito': 'Jito (JitoSOL)',
+      'ethereum': 'Ethereum L1',
+      'solana': 'Solana L1',
+    };
+
+    function friendlyNode(node) {
+      return CHOKEPOINT_LABELS[node] || node;
+    }
+
+    function showToast(msg, ms = 3800) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.style.display = 'block';
@@ -1069,8 +1047,56 @@
       return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
+    function toggleWelcomeStrip(show) {
+      const el = document.getElementById('welcome-strip');
+      el.style.display = show ? 'block' : 'none';
+      try { localStorage.setItem('crux_hide_guide', show ? '0' : '1'); } catch {}
+    }
+
+    let _drawerTriggerEl = null;
+
+    function openDrawer(tab = 'proof') {
+      _drawerTriggerEl = document.activeElement;
+      const bd = document.getElementById('drawer-backdrop');
+      const dr = document.getElementById('proof-drawer');
+      bd.classList.add('open');
+      bd.setAttribute('aria-hidden', 'false');
+      dr.classList.add('open');
+      dr.setAttribute('aria-hidden', 'false');
+      dr.inert = false;
+      switchDrawerTab(tab);
+      const closeBtn = document.getElementById('btn-close-drawer');
+      if (closeBtn) closeBtn.focus();
+    }
+
+    function closeDrawer() {
+      const bd = document.getElementById('drawer-backdrop');
+      const dr = document.getElementById('proof-drawer');
+      if (!dr.classList.contains('open')) return;
+      bd.classList.remove('open');
+      bd.setAttribute('aria-hidden', 'true');
+      dr.classList.remove('open');
+      dr.setAttribute('aria-hidden', 'true');
+      dr.inert = true;
+      if (_drawerTriggerEl && typeof _drawerTriggerEl.focus === 'function') {
+        _drawerTriggerEl.focus();
+        _drawerTriggerEl = null;
+      }
+    }
+
+    function switchDrawerTab(tab) {
+      document.querySelectorAll('.drawer-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === tab));
+      ['proof', 'watchdog', 'system'].forEach(t => {
+        document.getElementById(`dpanel-${t}`).style.display = (t === tab) ? 'block' : 'none';
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDrawer();
+    });
+
     function renderMarkdownSafe(md) {
-      if (!md) return '<p style="color:var(--text-muted);">No artifact generated yet for this protocol.</p>';
+      if (!md) return '<p style="color:var(--text-muted);">No report saved yet for this token. Click <strong>Refresh Live Data</strong> above to generate one.</p>';
       const lines = md.split(/\r?\n/);
       let html = '';
       let inList = false;
@@ -1078,9 +1104,9 @@
         let out = esc(txt);
         out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
         out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-        out = out.replace(/\[(E-[a-f0-9]{12})\]/g, `<button class="rcpt-chip" onclick="selectReceipt('$1')">[$1]</button>`);
-        out = out.replace(/\[UNVERIFIED\]/g, `<span class="unv-badge">[UNVERIFIED]</span>`);
-        out = out.replace(/(https:\/\/[^\s<]+)/g, `<a href="$1" target="_blank" rel="noopener" style="color:#cbd5e1;text-decoration:underline;">$1</a>`);
+        out = out.replace(/\[(E-[a-f0-9]{12})\]/g, `<button class="proof-pill" data-rid="$1" title="Inspect SHA-256 on-chain receipt $1" onclick="inspectReceiptFromChip(this.dataset.rid)">✓ Proof</button>`);
+        out = out.replace(/\[UNVERIFIED\]/g, `<span class="unv-badge">Unverified</span>`);
+        out = out.replace(/(https:\/\/[^\s<]+)/g, `<a href="$1" target="_blank" rel="noopener" style="color:#93c5fd;text-decoration:underline;">$1</a>`);
         return out;
       };
       for (const raw of lines) {
@@ -1102,9 +1128,18 @@
       return html;
     }
 
+    function inspectReceiptFromChip(rid) {
+      selectReceipt(rid);
+      openDrawer('proof');
+    }
+
     function switchView(view) {
       state.view = view;
-      document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+      document.querySelectorAll('.nav-tab').forEach(b => {
+        const active = b.dataset.view === view;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
       ['vault', 'court', 'contagion', 'scoreboard', 'baselines'].forEach(v => {
         document.getElementById(`view-${v}`).style.display = (v === view) ? 'flex' : 'none';
       });
@@ -1118,15 +1153,16 @@
       state.overview = ov;
       const chip = document.getElementById('global-gate-chip');
       const allPass = ov.gate_d2_passed === ov.protocols_total && ov.ledger.intact;
-      chip.innerHTML = `<span class="dot ${allPass ? 'ok' : 'warn'}"></span><span>GATE D2: ${ov.gate_d2_passed}/${ov.protocols_total} · LEDGER ${ov.ledger.commits}</span>`;
+      chip.innerHTML = `<span class="dot ${allPass ? 'ok' : 'warn'}"></span><span>${ov.gate_d2_passed}/${ov.protocols_total} Fact-Checked</span>`;
 
+      const b = ov.budget || { estimated_cost_usd: 0, hard_cap_usd: 10 };
       document.getElementById('perimeter-stats').innerHTML = `
-        <div class="kv-row"><span class="kv-k">gate_d2_vault</span><span class="kv-v num">${ov.gate_d2_passed}/${ov.protocols_total} PASS</span></div>
+        <div class="kv-row"><span class="kv-k">fact_checked_reports</span><span class="kv-v num">${ov.gate_d2_passed}/${ov.protocols_total} PASS</span></div>
         <div class="kv-row"><span class="kv-k">verified_receipts</span><span class="kv-v num">${ov.verified_receipts}/${ov.total_receipts}</span></div>
-        <div class="kv-row"><span class="kv-k">ledger_sha256</span><span class="kv-v">${ov.ledger.intact ? 'INTACT' : 'TAMPER'} (${ov.ledger.commits})</span></div>
-        <div class="kv-row"><span class="kv-k">court_verdicts</span><span class="kv-v num">${ov.court_verdicts_count}</span></div>
-        <div class="kv-row"><span class="kv-k">watchdog_zero_llm</span><span class="kv-v num">${ov.watchdog.filtered_zero_llm}/${ov.watchdog.total_events} (${ov.watchdog.zero_llm_filter_pct}%)</span></div>
-        <div class="kv-row"><span class="kv-k">shadow_n_trials</span><span class="kv-v num">${ov.ratchet.n_trials_cumulative}</span></div>
+        <div class="kv-row"><span class="kv-k">prediction_chain</span><span class="kv-v">${ov.ledger.intact ? 'INTACT' : 'TAMPER'} (${ov.ledger.commits} calls)</span></div>
+        <div class="kv-row"><span class="kv-k">bull_vs_bear_debates</span><span class="kv-v num">${ov.court_verdicts_count}</span></div>
+        <div class="kv-row"><span class="kv-k">daily_ai_budget</span><span class="kv-v num">$${Number(b.estimated_cost_usd || 0).toFixed(3)} / $${Number(b.hard_cap_usd || 10).toFixed(2)}</span></div>
+        <div class="kv-row"><span class="kv-k">noise_filtered_free</span><span class="kv-v num">${ov.watchdog.filtered_zero_llm}/${ov.watchdog.total_events} (${ov.watchdog.zero_llm_filter_pct}%)</span></div>
       `;
     }
 
@@ -1136,20 +1172,41 @@
       renderProtocolList();
     }
 
+    function setProtoFilter(f) {
+      state.protoFilter = f;
+      document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c.dataset.filter === f));
+      renderProtocolList();
+    }
+
     function renderProtocolList() {
       const q = (document.getElementById('proto-search').value || '').toLowerCase();
-      const filtered = state.protocols.filter(p =>
-        !q || p.slug.includes(q) || p.name.toLowerCase().includes(q) || p.chain_id.toLowerCase().includes(q) || p.tier.toLowerCase().includes(q)
-      );
+      const filtered = state.protocols.filter(p => {
+        if (state.protoFilter === 'flagged' && p.health === 'verified') return false;
+        if (state.protoFilter === 'eth' && p.chain_id !== 'eip155:1') return false;
+        if (state.protoFilter === 'l2' && (!p.chain_id.startsWith('eip155:') || p.chain_id === 'eip155:1')) return false;
+        if (state.protoFilter === 'sol' && !p.chain_id.startsWith('solana:')) return false;
+        if (!q) return true;
+        return (
+          p.slug.includes(q) ||
+          p.name.toLowerCase().includes(q) ||
+          (p.chain_label || p.chain_id).toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q)
+        );
+      });
       const container = document.getElementById('proto-list');
+      if (!filtered.length) {
+        container.innerHTML = `<div style="padding:14px 8px;color:var(--text-muted);font-size:12.5px;">No matching tokens. <button class="btn-mini" style="margin-left:6px;" onclick="document.getElementById('proto-search').value='';setProtoFilter('all');">Clear</button></div>`;
+        return;
+      }
       container.innerHTML = filtered.map(p => {
         const dotCls = p.health === 'critical' ? 'crit' : (p.health === 'warn' ? 'warn' : 'ok');
         const sel = p.slug === state.selectedSlug ? 'selected' : '';
+        const chainTxt = p.chain_label || p.chain_id;
         return `
-          <button class="proto-row ${sel}" onclick="selectProtocol('${p.slug}')">
-            <div>
-              <div class="proto-title"><span class="dot ${dotCls}"></span>${esc(p.slug)}</div>
-              <div class="proto-sub mono">${esc(p.chain_id)} · ${p.receipts_verified}/${p.receipts_total} rcpt${p.has_court ? ' · court' : ''}</div>
+          <button class="proto-row ${sel}" data-slug="${esc(p.slug)}" onclick="selectProtocol(this.dataset.slug)" title="${esc(p.name)} — ${esc(p.risk_label || 'Checked')}">
+            <div style="min-width:0;">
+              <div class="proto-title"><span class="dot ${dotCls}" aria-hidden="true"></span><span>${esc(p.name)}</span></div>
+              <div class="proto-sub">${esc(chainTxt)} · ${esc(p.risk_label || 'Checked')}${p.has_court ? ' · Debate' : ''}</div>
             </div>
             <div class="proto-tvl mono num">${fmtUsd(p.net_tvl_usd)}</div>
           </button>
@@ -1168,94 +1225,115 @@
       const d = await (await fetch(`/api/protocols/${state.selectedSlug}?monthly_unlock_usd=${encodeURIComponent(unlock)}`)).json();
       state.detail = d;
 
-      document.getElementById('p-tier-cat').textContent = `${d.protocol.tier} · ${d.protocol.category}`.toUpperCase();
+      const inv = d.investor_summary || { risk_level: 'low', risk_label: 'Checked', chain_label: d.protocol.chain_id, headline: '', checks: [], red_flags: [] };
+      const riskCls = inv.risk_level === 'high' ? 'crit' : (inv.risk_level === 'caution' ? 'warn' : 'ok');
+
       document.getElementById('p-name').textContent = d.protocol.name;
-      document.getElementById('p-canonical').textContent = `${d.protocol.chain_id}  ·  ${d.protocol.token_address}`;
+      document.getElementById('p-tier-cat').textContent = `${inv.chain_label} · ${d.protocol.category}`;
+      const riskPill = document.getElementById('p-risk-pill');
+      riskPill.className = `flag-pill ${riskCls}`;
+      riskPill.innerHTML = `<span class="dot ${riskCls}"></span>${esc(inv.risk_label)}`;
+      document.getElementById('p-verdict-headline').textContent = inv.headline || `${d.protocol.name} live verified summary.`;
+      document.getElementById('btn-proof-count').textContent = d.receipts.length;
 
       const trLink = document.getElementById('p-tradoor-link');
       if (d.tradoor_deep_link) { trLink.href = d.tradoor_deep_link; trLink.style.display = 'inline-flex'; }
       else { trLink.style.display = 'none'; }
 
-      const k = d.kpis;
-      const ctrlVal = k.is_token_2022 === 'true'
-        ? `Token-2022 (${k.extension_count || 0} ext)`
-        : (k.proxy_standard && k.proxy_standard !== 'none' ? k.proxy_standard.toUpperCase() : 'Direct / N/A');
-      const ctrlMeta = k.mint_authority_active === 'true'
-        ? 'Mint Authority ACTIVE'
-        : (k.commits_90d_substantive != null ? `90d core commits: ${k.commits_90d_substantive}` : 'Control plane verified');
+      // Render 4 Plain-English Investor Check Cards
+      const statusWords = { ok: 'Healthy', warn: 'Caution', crit: 'High Risk' };
+      document.getElementById('p-check-grid').innerHTML = (inv.checks || []).map(ch => {
+        const cls = ch.status || 'ok';
+        const proofBtn = ch.receipt_id
+          ? `<button class="proof-pill" data-rid="${esc(ch.receipt_id)}" onclick="inspectReceiptFromChip(this.dataset.rid)">✓ Proof</button>`
+          : '<span>—</span>';
+        return `
+          <div class="check-card ${cls}">
+            <div class="check-top">
+              <span class="check-title">${esc(ch.title)}</span>
+              <span class="flag-pill ${cls}" style="padding:2px 8px;font-size:11px;"><span class="dot ${cls}"></span>${statusWords[cls] || 'Checked'}</span>
+            </div>
+            <div class="check-verdict">${esc(ch.verdict)}</div>
+            <div class="check-detail">${esc(ch.detail)}</div>
+            <div class="check-foot"><span>${esc(ch.question)}</span>${proofBtn}</div>
+          </div>
+        `;
+      }).join('');
 
-      document.getElementById('p-kpi-grid').innerHTML = `
-        <div class="kpi-card">
-          <div class="kpi-label mono">Net Deduplicated TVL</div>
-          <div class="kpi-val num">${fmtUsd(k.net_tvl_usd)}</div>
-          <div class="kpi-meta mono num">Gross ${fmtUsd(k.gross_tvl_usd)}${k.excluded_tvl_pct ? ` · ${k.excluded_tvl_pct}% excl` : ''}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label mono">Annualized Fees</div>
-          <div class="kpi-val num">${fmtUsd(k.annualized_fees_usd)}</div>
-          <div class="kpi-meta mono num">30d fees ${fmtUsd(k.fees_30d_usd)}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label mono">$250K Exit Slippage</div>
-          <div class="kpi-val num">${k.sell_impact_250k_bps ? (k.sell_impact_250k_bps === 'BOOK_EXHAUSTED' ? 'EXHAUSTED' : `${k.sell_impact_250k_bps} bps`) : '—'}</div>
-          <div class="kpi-meta mono num">ELR ${k.elr_250k || '—'} · ±2% ${fmtUsd(k.depth_2pct_usd)}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label mono">Control Plane</div>
-          <div class="kpi-val">${esc(ctrlVal)}</div>
-          <div class="kpi-meta mono">${esc(ctrlMeta)}</div>
-        </div>
-      `;
+      // Render Red Flags / Warnings
+      const flags = inv.red_flags || [];
+      document.getElementById('p-flags-count').textContent = flags.length ? `${flags.length} item${flags.length === 1 ? '' : 's'}` : 'All clear';
+      document.getElementById('p-flags-list').innerHTML = flags.length
+        ? flags.map(f => {
+            const sevCls = f.severity === 'high' ? 'crit' : 'warn';
+            const sevTxt = f.severity === 'high' ? 'High Risk' : 'Watch';
+            const proofBtn = f.receipt_id
+              ? `<button class="proof-pill" data-rid="${esc(f.receipt_id)}" onclick="inspectReceiptFromChip(this.dataset.rid)">✓ Verify Proof</button>`
+              : '';
+            return `
+              <div class="flag-row ${esc(f.severity)}">
+                <div>
+                  <div class="flag-row-title"><span class="flag-pill ${sevCls}" style="padding:1px 7px;font-size:11px;margin-right:7px;">${sevTxt}</span>${esc(f.title)}</div>
+                  <div class="flag-row-desc">${esc(f.explanation)}</div>
+                </div>
+                ${proofBtn}
+              </div>
+            `;
+          }).join('')
+        : `<div class="flag-row"><div class="flag-row-title" style="color:var(--state-ok);">✓ No critical red flags found in live checks.</div></div>`;
 
+      // Research Brief Markdown
       document.getElementById('p-dossier-md').innerHTML = renderMarkdownSafe(d.dossier_markdown);
       const gatePill = document.getElementById('dossier-gate-pill');
       if (d.dossier_gate_d2_passed) {
         gatePill.className = 'flag-pill ok';
-        gatePill.innerHTML = `<span class="dot ok"></span>${d.receipts_fresh_now ? 'GATE D2 LIVE' : 'GATE D2 VERIFIED'}`;
+        gatePill.innerHTML = `<span class="dot ok"></span>${d.receipts_fresh_now ? 'Fact-Checked Live' : 'Fact-Checked'}`;
       } else {
         gatePill.className = 'flag-pill warn';
-        gatePill.innerHTML = `<span class="dot warn"></span>UNVERIFIED`;
+        gatePill.innerHTML = `<span class="dot warn"></span>Needs Refresh`;
       }
 
-      // Court View
-      document.getElementById('court-title').textContent = `Blind Court Verdict — ${d.protocol.name} (${d.protocol.slug})`;
+      // Bull vs. Bear Debate Tab
+      document.getElementById('court-title').textContent = `Bull vs. Bear — ${d.protocol.name}`;
       document.getElementById('court-content').innerHTML = d.court_markdown
         ? renderMarkdownSafe(d.court_markdown)
-        : `<p style="color:var(--text-secondary);">No Cross-Model Court verdict saved for <code>${esc(d.protocol.slug)}</code> yet. Click <strong>Run Live Court</strong> to dispatch blind DeepSeek Blue &amp; Red benches adjudicated by GLM-5.3 (~20s, ~$0.01).</p>`;
+        : `<div class="info-callout">No Bull vs. Bear debate has been run for <strong>${esc(d.protocol.name)}</strong> yet. Click <strong>Start Bull vs. Bear Debate</strong> above (~20 seconds, ~$0.01) to run independent Bull and Bear analysts plus a separate Judge model.</div>`;
 
-      // Simulator Table
+      // Stress Simulator Table
       if (d.simulation) {
-        document.getElementById('sim-calc-id').textContent = `CalcReceipt ${d.simulation.calc_receipt_id}`;
+        document.getElementById('sim-calc-id').textContent = `Calc ${d.simulation.calc_receipt_id}`;
+        const flagLabels = { RESILIENT: 'Resilient', PRESSURED: 'Stressed', CRITICAL: 'Critical' };
         document.getElementById('sim-table-body').innerHTML = d.simulation.scenarios.map(s => {
           const fc = s.solvency_flag === 'RESILIENT' ? 'ok' : (s.solvency_flag === 'PRESSURED' ? 'warn' : 'crit');
+          const slipTxt = esc(s.estimated_exit_slippage_display || `${s.estimated_exit_slippage_bps} bps`);
           return `
             <tr>
-              <td class="mono">${esc(s.scenario_name)}</td>
+              <td><strong>${esc(s.scenario_name)}</strong></td>
               <td class="mono num">${fmtUsd(s.projected_net_fees_usd)}</td>
               <td class="mono num">${fmtUsd(s.projected_unlock_sell_usd)}</td>
               <td class="mono num">${fmtUsd(s.net_flow_balance_usd)}</td>
-              <td class="mono num">${esc(s.estimated_exit_slippage_bps)} bps</td>
-              <td><span class="flag-pill ${fc}"><span class="dot ${fc}"></span>${esc(s.solvency_flag)}</span></td>
+              <td class="mono num">${slipTxt}</td>
+              <td><span class="flag-pill ${fc}"><span class="dot ${fc}"></span>${flagLabels[s.solvency_flag] || esc(s.solvency_flag)}</span></td>
             </tr>
           `;
         }).join('');
       } else {
-        document.getElementById('sim-calc-id').textContent = 'UNVERIFIED';
-        document.getElementById('sim-table-body').innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No verified receipts available for simulation.</td></tr>';
+        document.getElementById('sim-calc-id').textContent = 'Unavailable';
+        document.getElementById('sim-table-body').innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">Click Refresh Live Data to run the 90-day stress simulation.</td></tr>';
       }
 
-      // Receipts & Claims Right Sidebar
+      // Populate Proof Drawer
       document.getElementById('rcpt-count-badge').textContent = d.receipts.length;
-      document.getElementById('rcpt-tabs').innerHTML = d.receipts.slice(0, 12).map(r =>
-        `<button class="rcpt-chip" onclick="selectReceipt('${r.receipt_id}')">${r.receipt_id}</button>`
+      document.getElementById('rcpt-tabs').innerHTML = d.receipts.slice(0, 14).map(r =>
+        `<button class="proof-pill" data-rid="${esc(r.receipt_id)}" onclick="selectReceipt(this.dataset.rid)">${esc(r.receipt_id)}</button>`
       ).join('');
       if (d.receipts.length) selectReceipt(d.receipts[0].receipt_id);
-      else document.getElementById('rcpt-inspector-body').innerHTML = '<div style="color:var(--text-muted);font-size:12px;">No saved receipts.</div>';
+      else document.getElementById('rcpt-inspector-body').innerHTML = '<div style="color:var(--text-muted);font-size:12px;">No saved receipts yet.</div>';
 
       document.getElementById('claims-count-badge').textContent = d.active_claims.length;
       document.getElementById('claims-body').innerHTML = d.active_claims.length
         ? d.active_claims.map(c => `<div class="kv-row"><span class="kv-k">${esc(c.claim_key)}</span><span class="kv-v num">${esc(c.claim_value)}</span></div>`).join('')
-        : '<div style="color:var(--text-muted);font-size:11.5px;">Run a Watch Sweep to seed active bi-temporal claims for this protocol.</div>';
+        : '<div style="color:var(--text-muted);font-size:12px;">Click Check Now in the top bar to start tracking live metric history for this token.</div>';
     }
 
     function selectReceipt(rid) {
@@ -1268,12 +1346,12 @@
       ).join('');
       const stCls = r.status === 'VERIFIED' ? 'ok' : 'warn';
       document.getElementById('rcpt-inspector-body').innerHTML = `
-        <div class="kv-row"><span class="kv-k">receipt_id</span><span class="kv-v">${esc(r.receipt_id)} <span class="flag-pill ${stCls}" style="margin-left:4px;">${esc(r.status)}</span></span></div>
+        <div class="kv-row"><span class="kv-k">receipt_id</span><span class="kv-v">${esc(r.receipt_id)} <span class="flag-pill ${stCls}" style="padding:1px 7px;font-size:10.5px;margin-left:4px;">${esc(r.status)}</span></span></div>
         <div class="kv-row"><span class="kv-k">verifier</span><span class="kv-v">${esc(r.verifier_name)}</span></div>
-        <div class="kv-row"><span class="kv-k">source_id</span><span class="kv-v">${esc(r.source_id)}</span></div>
-        <div class="kv-row"><span class="kv-k">pinned_block</span><span class="kv-v">${esc(r.block_or_bar_ts)}</span></div>
-        <div class="kv-row"><span class="kv-k">payload_sha256</span><span class="kv-v">${esc(r.raw_payload_sha256.slice(0, 18))}…</span></div>
-        ${r.failure_reason ? `<div class="kv-row"><span class="kv-k">failure</span><span class="kv-v" style="color:var(--state-warn);">${esc(r.failure_reason)}</span></div>` : ''}
+        <div class="kv-row"><span class="kv-k">source</span><span class="kv-v">${esc(r.source_id)}</span></div>
+        <div class="kv-row"><span class="kv-k">block_or_time</span><span class="kv-v">${esc(r.block_or_bar_ts)}</span></div>
+        <div class="kv-row"><span class="kv-k">sha256_hash</span><span class="kv-v">${esc(r.raw_payload_sha256.slice(0, 20))}…</span></div>
+        ${r.failure_reason ? `<div class="kv-row"><span class="kv-k">note</span><span class="kv-v" style="color:var(--state-warn);">${esc(r.failure_reason)}</span></div>` : ''}
         ${metricsRows}
       `;
     }
@@ -1281,40 +1359,39 @@
     async function loadContagion(origin) {
       state.contagionOrigin = origin;
       const data = await (await fetch(`/api/contagion?origin=${encodeURIComponent(origin)}`)).json();
-      document.getElementById('contagion-latency').textContent = `DuckDB CTE: ${data.elapsed_ms.toFixed(2)} ms`;
+      document.getElementById('contagion-latency').textContent = `${data.elapsed_ms.toFixed(1)} ms`;
       document.getElementById('chokepoint-pills').innerHTML = data.chokepoints.map(c =>
-        `<button class="btn ${c.node === origin ? 'primary' : ''}" onclick="loadContagion('${esc(c.node)}')">${esc(c.node)} <span class="mono" style="color:var(--text-muted);">(${c.exposed_count})</span></button>`
+        `<button class="btn ${c.node === origin ? 'primary' : ''}" data-node="${esc(c.node)}" onclick="loadContagion(this.dataset.node)">${esc(friendlyNode(c.node))} <span class="mono" style="color:var(--text-muted);">(${c.exposed_count})</span></button>`
       ).join('');
 
       document.getElementById('contagion-table-body').innerHTML = data.hits.map(h => `
         <tr>
-          <td class="mono">${esc(h.target_protocol)}</td>
-          <td class="mono num">${h.hop_depth}</td>
-          <td class="mono num">${(h.compounded_exposure * 100).toFixed(1)}%</td>
-          <td class="mono" style="color:var(--text-secondary);">${esc(h.dependency_path)}</td>
+          <td><strong>${esc(h.target_protocol)}</strong></td>
+          <td class="mono num">${h.hop_depth === 1 ? 'Direct (1 hop)' : `${h.hop_depth} hops`}</td>
+          <td class="mono num">${(h.compounded_exposure * 100).toFixed(0)}%</td>
+          <td style="color:var(--text-secondary);">${esc(h.dependency_path)}</td>
         </tr>
       `).join('');
 
-      // Render crisp radial SVG contagion blast-radius map (lines first, opaque node shells on top)
       const svg = document.getElementById('contagion-svg');
-      const cx = 410, cy = 160;
+      const cx = 410, cy = 170;
       const nodes = data.hits;
-      let linesMarkup = `<circle cx="${cx}" cy="${cy}" r="118" fill="none" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 5" />`;
+      let linesMarkup = `<circle cx="${cx}" cy="${cy}" r="122" fill="none" stroke="rgba(255,255,255,0.07)" stroke-dasharray="3 5" />`;
       let nodesMarkup = '';
       nodes.forEach((h, idx) => {
         const angle = (idx / Math.max(1, nodes.length)) * Math.PI * 2 - Math.PI / 2;
-        const rad = h.hop_depth === 1 ? 118 : 152;
+        const rad = h.hop_depth === 1 ? 122 : 158;
         const nx = cx + Math.cos(angle) * rad * 1.65;
         const ny = cy + Math.sin(angle) * rad * 0.88;
-        const strokeColor = h.compounded_exposure >= 0.75 ? 'rgba(251,113,133,0.65)' : 'rgba(251,191,36,0.5)';
-        linesMarkup += `<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="${strokeColor}" stroke-width="${Math.max(1.2, h.compounded_exposure * 2.6)}" />`;
-        nodesMarkup += `<rect x="${nx - 58}" y="${ny - 18}" width="116" height="36" rx="8" fill="#12141a" stroke="rgba(255,255,255,0.2)" />`;
-        nodesMarkup += `<text x="${nx}" y="${ny - 2}" text-anchor="middle" fill="#f4f4f6" font-family="JetBrains Mono" font-size="11">${esc(h.target_protocol)}</text>`;
-        nodesMarkup += `<text x="${nx}" y="${ny + 12}" text-anchor="middle" fill="#b8becb" font-family="JetBrains Mono" font-size="11">${(h.compounded_exposure * 100).toFixed(0)}% · h${h.hop_depth}</text>`;
+        const strokeColor = h.compounded_exposure >= 0.75 ? 'rgba(251,113,133,0.7)' : 'rgba(251,191,36,0.55)';
+        linesMarkup += `<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="${strokeColor}" stroke-width="${Math.max(1.4, h.compounded_exposure * 2.6)}" />`;
+        nodesMarkup += `<rect x="${nx - 60}" y="${ny - 19}" width="120" height="38" rx="8" fill="#12141a" stroke="rgba(255,255,255,0.22)" />`;
+        nodesMarkup += `<text x="${nx}" y="${ny - 2}" text-anchor="middle" fill="#f4f5f7" font-family="IBM Plex Sans" font-size="11.5" font-weight="600">${esc(h.target_protocol)}</text>`;
+        nodesMarkup += `<text x="${nx}" y="${ny + 13}" text-anchor="middle" fill="#bcc3d1" font-family="JetBrains Mono" font-size="10.5">${(h.compounded_exposure * 100).toFixed(0)}% risk</text>`;
       });
       const centerMarkup =
-        `<rect x="${cx - 78}" y="${cy - 20}" width="156" height="40" rx="10" fill="#1b1218" stroke="rgba(251,113,133,0.75)" stroke-width="1.2" />` +
-        `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#f4f4f6" font-family="JetBrains Mono" font-size="12" font-weight="600">${esc(origin)}</text>`;
+        `<rect x="${cx - 86}" y="${cy - 22}" width="172" height="44" rx="10" fill="#1c1218" stroke="rgba(251,113,133,0.8)" stroke-width="1.4" />` +
+        `<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="#f4f5f7" font-family="IBM Plex Sans" font-size="12.5" font-weight="600">${esc(friendlyNode(origin))}</text>`;
       svg.innerHTML = linesMarkup + nodesMarkup + centerMarkup;
     }
 
@@ -1325,37 +1402,73 @@
       ]);
       const l = ov.ledger;
       const b = ov.budget || { estimated_cost_usd: 0, hard_cap_usd: 10 };
+      const chainPill = document.getElementById('ledger-chain-pill');
+      chainPill.className = `flag-pill ${l.intact ? 'ok' : 'crit'}`;
+      chainPill.innerHTML = `<span class="dot ${l.intact ? 'ok' : 'crit'}"></span>${l.intact ? 'Tamper-Proof Chain Intact' : 'Chain Tamper Alert'}`;
+
       document.getElementById('scoreboard-kpis').innerHTML = `
-        <div class="kpi-card"><div class="kpi-label mono">Committed Forecasts</div><div class="kpi-val num">${l.commits}</div><div class="kpi-meta mono">Resolved: ${l.resolved} · Kish N_eff ${l.kish_n_eff}</div></div>
-        <div class="kpi-card"><div class="kpi-label mono">Brier Score</div><div class="kpi-val num">${l.brier_model}</div><div class="kpi-meta mono">Rel ${l.murphy_reliability || '0'} · Res ${l.murphy_resolution || '0'} · Unc ${l.murphy_uncertainty || '0'}</div></div>
-        <div class="kpi-card"><div class="kpi-label mono">Brier Skill (BSS)</div><div class="kpi-val num">${l.bss}</div><div class="kpi-meta mono">Target > +0.08 · Base ${l.brier_baseline}</div></div>
-        <div class="kpi-card"><div class="kpi-label mono">10-Bin ECE &amp; Budget</div><div class="kpi-val num">${l.ece}</div><div class="kpi-meta mono">Target < 0.05 · LLM $${Number(b.estimated_cost_usd || 0).toFixed(3)}/$${Number(b.hard_cap_usd || 10).toFixed(0)}</div></div>
+        <div class="kpi-card">
+          <div class="kpi-label">Locked Contracts <span class="help-tip" title="Total 30-day forward forecast contracts locked into the tamper-proof SHA-256 ledger.">?</span></div>
+          <div class="kpi-val num">${l.commits}</div>
+          <div class="kpi-meta">${l.resolved} graded · ${l.kish_n_eff} effective protocols</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Accuracy (Brier) <span class="help-tip" title="Lower is better: 0.00 = perfect accuracy, 0.25 = random coin flip. Reliability / Resolution / Uncertainty shown below.">?</span></div>
+          <div class="kpi-val num">${l.resolved > 0 ? l.brier_model : 'Pending'}</div>
+          <div class="kpi-meta mono">Rel ${l.murphy_reliability || '0'} · Res ${l.murphy_resolution || '0'} · Unc ${l.murphy_uncertainty || '0'}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Edge vs. Market <span class="help-tip" title="Brier Skill Score vs. Polymarket/Kalshi/Options baselines. Positive means Crux outperforms market odds (target > +0.08).">?</span></div>
+          <div class="kpi-val num">${l.resolved > 0 ? l.bss : 'Pending'}</div>
+          <div class="kpi-meta">Target > +0.08 · Calibration error ${l.ece}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Daily AI Spend <span class="help-tip" title="Hard daily fail-closed LLM cap enforced in SQLite. Routine watchdog monitoring costs $0.">?</span></div>
+          <div class="kpi-val num">$${Number(b.estimated_cost_usd || 0).toFixed(3)}</div>
+          <div class="kpi-meta">Hard daily cap: $${Number(b.hard_cap_usd || 10).toFixed(2)} UTC</div>
+        </div>
       `;
+
+      const zeroBanner = document.getElementById('scoreboard-zero-banner');
+      if (l.resolved === 0 && l.commits > 0) {
+        zeroBanner.style.display = 'block';
+        zeroBanner.textContent = `All ${l.commits} predictions are live 30-day forward calls waiting for their future settlement dates. Crux never fakes accuracy with backtests — real scores will populate automatically once settlement dates arrive and you click "Grade Settled Predictions".`;
+      } else {
+        zeroBanner.style.display = 'none';
+      }
+
       document.getElementById('ratchet-table-body').innerHTML = ov.ratchet.candidates.length
-        ? ov.ratchet.candidates.map(c => `<tr><td class="mono num nowrap">#${c.trial_number}</td><td class="mono nowrap">${esc(c.candidate_id)}</td><td><span class="flag-pill ok">${esc(c.status)}</span></td><td class="mono nowrap">${esc(c.created_at_utc.slice(0,19))}</td><td class="mono num">${c.resolved_pairs}</td><td><button class="btn" style="padding:3px 8px;font-size:11px;" data-candidate-id="${esc(c.candidate_id)}" onclick="triggerEvaluateCandidate(this.dataset.candidateId)">Evaluate</button></td></tr>`).join('')
-        : '<tr><td colspan="6" style="color:var(--text-muted);">No shadow playbook candidates registered yet.</td></tr>';
+        ? ov.ratchet.candidates.map(c => `<tr><td class="mono num nowrap">#${c.trial_number}</td><td class="mono nowrap">${esc(c.candidate_id)}</td><td><span class="flag-pill ok">${esc(c.status)}</span></td><td class="mono nowrap">${esc(c.created_at_utc.slice(0,19))}</td><td class="mono num">${c.resolved_pairs}</td><td><button class="btn-mini" data-candidate-id="${esc(c.candidate_id)}" onclick="triggerEvaluateCandidate(this.dataset.candidateId)">Evaluate</button></td></tr>`).join('')
+        : '<tr><td colspan="6" style="color:var(--text-muted);">No prompt challenger candidates registered yet.</td></tr>';
 
       document.getElementById('ledger-table-body').innerHTML = led.commits.slice(0, 15).map(c => {
         const p = (c.falsifiable_predictions || [])[0] || {};
-        return `<tr><td class="mono nowrap">${esc(c.contract_id)}</td><td class="mono nowrap">${esc(c.canonical_asset?.protocol_slug)}</td><td>${esc(p.question)}</td><td class="mono num nowrap">${esc(p.p_model)} / ${esc(p.p_baseline)}</td><td class="mono nowrap">${esc((p.resolve_at_utc || '').slice(0,10))}</td></tr>`;
+        const pMod = esc(p.p_model_pct || p.p_model || '—');
+        const pBas = esc(p.p_baseline_pct || p.p_baseline || '—');
+        return `<tr><td class="mono nowrap">${esc(c.contract_id)}</td><td><strong>${esc(c.canonical_asset?.protocol_slug)}</strong></td><td>${esc(p.question)}</td><td class="mono num nowrap">${pMod} vs ${pBas}</td><td class="mono nowrap">${esc((p.resolve_at_utc || '').slice(0,10))}</td></tr>`;
       }).join('');
     }
 
     async function loadBaselines() {
       const btn = document.getElementById('btn-refresh-baselines');
       btn.disabled = true;
-      btn.textContent = 'Fetching live...';
+      btn.textContent = 'Fetching live odds...';
       try {
         const rows = await (await fetch('/api/baselines')).json();
         state.baselinesLoaded = true;
-        document.getElementById('baselines-table-body').innerHTML = rows.map(r => `
-          <tr>
-            <td class="mono" style="text-transform:uppercase;">${esc(r.venue)}</td>
-            <td class="mono num"><strong>${esc(r.p_baseline)}</strong></td>
-            <td class="mono">${esc(r.receipt_id)}</td>
-            <td>${esc(r.question)}</td>
-          </tr>
-        `).join('');
+        document.getElementById('baselines-table-body').innerHTML = rows.length
+          ? rows.map(r => {
+              const pct = esc(r.p_baseline_pct || r.p_baseline || '—');
+              return `
+                <tr>
+                  <td style="text-transform:capitalize;font-weight:600;">${esc(r.venue)}</td>
+                  <td class="mono num"><strong>${pct}</strong></td>
+                  <td class="mono">${esc(r.receipt_id)}</td>
+                  <td>${esc(r.question)}</td>
+                </tr>
+              `;
+            }).join('')
+          : '<tr><td colspan="4" style="color:var(--text-muted);">No live market odds returned right now. Try refreshing again.</td></tr>';
       } finally {
         btn.disabled = false;
         btn.textContent = 'Refresh Live Odds';
@@ -1365,17 +1478,17 @@
     async function triggerLiveAudit() {
       const btn = document.getElementById('btn-run-audit');
       btn.disabled = true;
-      btn.textContent = 'Auditing (DeepSeek)...';
-      showToast(`Running live Gate D2 forensic audit on ${state.selectedSlug}...`, 15000);
+      btn.textContent = 'Checking live data...';
+      showToast(`Pulling fresh blockchain & orderbook data for ${state.selectedSlug}...`, 15000);
       try {
         const res = await (await fetch(`/api/actions/audit/${state.selectedSlug}?llm=true`, { method: 'POST' })).json();
-        showToast(`Gate D2 PASS: ${res.receipts_verified}/${res.receipts_total} verified receipts (${res.flags} flags).`);
+        showToast(`Updated ${state.selectedSlug}: ${res.receipts_verified}/${res.receipts_total} live checks verified (${res.flags} warning flags).`);
         await Promise.all([loadOverview(), loadProtocols(), reloadProtocolDetail()]);
       } catch (e) {
-        showToast(`Audit error: ${e}`);
+        showToast(`Refresh failed: ${e}`);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Run Live Audit';
+        btn.textContent = 'Refresh Live Data';
       }
     }
 
@@ -1383,25 +1496,25 @@
       const btn = document.getElementById('btn-run-court');
       const btn2 = document.getElementById('btn-court-tab');
       btn.disabled = true; btn2.disabled = true;
-      btn.textContent = 'Court in session...'; btn2.textContent = 'Court in session...';
-      showToast(`Convening Blind Blue/Red (DeepSeek) + Judge (GLM-5.3) for ${state.selectedSlug}...`, 25000);
+      btn.textContent = 'Debating...'; btn2.textContent = 'Debating...';
+      showToast(`Running blind Bull vs. Bear debate on ${state.selectedSlug} (~20s)...`, 25000);
       try {
         const res = await (await fetch(`/api/actions/court/${state.selectedSlug}`, { method: 'POST' })).json();
-        showToast(`Court complete in ${res.elapsed_sec}s ($${res.estimated_cost_usd.toFixed(4)}) · Judge D2=${res.judge_d2}`);
+        showToast(`Debate finished in ${res.elapsed_sec}s ($${res.estimated_cost_usd.toFixed(4)}) · Fact-checked: ${res.judge_d2 ? 'Yes' : 'Blocked'}`);
         await Promise.all([loadOverview(), loadProtocols(), reloadProtocolDetail()]);
         switchView('court');
       } catch (e) {
-        showToast(`Court error: ${e}`);
+        showToast(`Debate error: ${e}`);
       } finally {
         btn.disabled = false; btn2.disabled = false;
-        btn.textContent = 'Convene Blind Court'; btn2.textContent = 'Run Live Court on Selected Coin';
+        btn.textContent = 'Bull vs. Bear'; btn2.textContent = 'Start Bull vs. Bear Debate';
       }
     }
 
     async function triggerEvaluateCandidate(candidateId) {
       const box = document.getElementById('scoreboard-action-output');
       box.style.display = 'block';
-      box.textContent = `Evaluating promotion gates (Kish N_eff, BSS, ECE, DSR) for ${candidateId}...`;
+      box.textContent = `Checking statistical promotion gates for ${candidateId}...`;
       try {
         const resp = await fetch(`/api/actions/ratchet/evaluate/${encodeURIComponent(candidateId)}`, { method: 'POST' });
         const res = await resp.json();
@@ -1409,8 +1522,8 @@
           box.textContent = `Evaluation failed (HTTP ${resp.status}): ${res.detail || JSON.stringify(res)}`;
           return;
         }
-        const reasons = (res.blocking_reasons || []).length ? '\nBlocking:\n- ' + res.blocking_reasons.join('\n- ') : '\nAll statistical gates PASSED (ready for human PR merge).';
-        box.textContent = `Candidate ${res.candidate_id} | Approved=${res.approved_for_human_pr} | N_resolved=${res.n_resolved} | N_trials=${res.n_trials_cumulative} | Kish N_eff=${res.kish_n_eff} | BSS=${res.challenger_bss} | ECE=${res.challenger_ece} | DSR=${res.dsr_probability}${reasons}`;
+        const reasons = (res.blocking_reasons || []).length ? '\nNot ready yet:\n- ' + res.blocking_reasons.join('\n- ') : '\nAll statistical gates passed — ready for human approval.';
+        box.textContent = `Candidate ${res.candidate_id} | Ready=${res.approved_for_human_pr} | Settled=${res.n_resolved} | Trials=${res.n_trials_cumulative} | BSS=${res.challenger_bss} | ECE=${res.challenger_ece}${reasons}`;
       } catch (e) {
         box.textContent = `Evaluation error: ${e}`;
       }
@@ -1419,22 +1532,22 @@
     async function triggerWatchSweep() {
       const btn = document.getElementById('btn-watch-sweep');
       btn.disabled = true;
-      btn.textContent = 'Sweeping...';
-      showToast(`Running $0-LLM Watch Sweep on ${state.selectedSlug}...`, 12000);
+      btn.textContent = 'Checking...';
+      showToast(`Checking live changes for ${state.selectedSlug} ($0 AI cost)...`, 12000);
       try {
         const res = await (await fetch(`/api/actions/watch-once?slugs=${encodeURIComponent(state.selectedSlug)}`, { method: 'POST' })).json();
-        showToast(`Watch sweep: seeded=${res.seeded_claims}, events=${res.events_generated}, admitted=${res.admitted}, patches=${res.patches_committed || 0}, alerts=${res.alerts_sent || 0}`);
+        showToast(`Live check complete: ${res.events_generated} changes checked, ${res.admitted} material, ${res.alerts_sent || 0} Telegram alert(s) sent.`);
         await Promise.all([loadOverview(), reloadProtocolDetail(), loadWatchdogStatus()]);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Watch Sweep';
+        btn.textContent = 'Check Now';
       }
     }
 
     function toggleAddProtoDrawer() {
       const drawer = document.getElementById('add-proto-drawer');
       const isOpen = drawer.classList.toggle('open');
-      document.getElementById('btn-toggle-add-proto').textContent = isOpen ? 'Close' : '+ Add';
+      document.getElementById('btn-toggle-add-proto').textContent = isOpen ? 'Close' : '+ Add Token';
       document.getElementById('add-proto-error').style.display = 'none';
     }
 
@@ -1456,7 +1569,7 @@
       const btn1 = document.getElementById('btn-save-proto');
       const btn2 = document.getElementById('btn-save-audit-proto');
       btn1.disabled = true; btn2.disabled = true;
-      if (runAudit) showToast(`Registering & running live Gate D2 audit for ${payload.slug}...`, 20000);
+      if (runAudit) showToast(`Adding and auditing ${payload.name || payload.slug}...`, 20000);
       try {
         const resp = await fetch('/api/protocols', {
           method: 'POST',
@@ -1473,11 +1586,11 @@
         ['add-slug', 'add-name', 'add-address', 'add-defillama', 'add-cex', 'add-github'].forEach(id => {
           document.getElementById(id).value = '';
         });
-        showToast(runAudit ? `Added & audited ${data.protocol.slug} (Gate D2 PASS).` : `Added ${data.protocol.slug} to registry.yaml.`);
+        showToast(runAudit ? `Added & audited ${data.protocol.name}.` : `Added ${data.protocol.name} to your watchlist.`);
         await Promise.all([loadOverview(), loadProtocols()]);
         await selectProtocol(data.protocol.slug);
       } catch (e) {
-        errBox.textContent = `Request failed: ${e}`;
+        errBox.textContent = `Unable to save token: ${e}`;
         errBox.style.display = 'block';
       } finally {
         btn1.disabled = false; btn2.disabled = false;
@@ -1498,40 +1611,35 @@
       if (st.running) {
         navBtn.classList.add('live-on');
         navDot.className = 'dot ok';
-        navLbl.textContent = `24/7 Watchdog: LIVE (${st.interval_sec}s)`;
+        navLbl.textContent = `24/7 Alerts: ON`;
         sidePill.className = 'flag-pill ok';
         sidePill.innerHTML = '<span class="dot ok"></span>LIVE';
-        sideBtn.textContent = 'Stop Loop';
-        if (!watchdogPollTimer) {
-          watchdogPollTimer = setInterval(loadWatchdogStatus, 15000);
-        }
+        sideBtn.textContent = 'Stop Alerts';
+        if (!watchdogPollTimer) watchdogPollTimer = setInterval(loadWatchdogStatus, 15000);
       } else {
         navBtn.classList.remove('live-on');
         navDot.className = 'dot warn';
-        navLbl.textContent = '24/7 Watchdog: OFF';
+        navLbl.textContent = '24/7 Alerts: OFF';
         sidePill.className = 'flag-pill warn';
         sidePill.innerHTML = '<span class="dot warn"></span>IDLE';
-        sideBtn.textContent = 'Start Loop';
-        if (watchdogPollTimer) {
-          clearInterval(watchdogPollTimer);
-          watchdogPollTimer = null;
-        }
+        sideBtn.textContent = 'Start Alerts';
+        if (watchdogPollTimer) { clearInterval(watchdogPollTimer); watchdogPollTimer = null; }
       }
 
       document.getElementById('watchdog-loop-meta').innerHTML = `
-        <div class="kv-row"><span class="kv-k">cycles_completed</span><span class="kv-v num">${st.cycles_completed}</span></div>
-        <div class="kv-row"><span class="kv-k">last_sweep_utc</span><span class="kv-v num">${st.last_run_utc ? esc(st.last_run_utc.slice(0, 19)) : '—'}</span></div>
+        <div class="kv-row"><span class="kv-k">checks_completed</span><span class="kv-v num">${st.cycles_completed}</span></div>
+        <div class="kv-row"><span class="kv-k">last_check_utc</span><span class="kv-v num">${st.last_run_utc ? esc(st.last_run_utc.slice(0, 19)) : '—'}</span></div>
       `;
 
       const feedEl = document.getElementById('watchdog-activity-feed');
       if (!st.activity || !st.activity.length) {
-        feedEl.innerHTML = '<div style="color:var(--text-muted);font-size:11.5px;">No watchdog activity logged yet. Start the 24/7 loop or click Watch Sweep.</div>';
+        feedEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">No alert events logged yet. Start 24/7 Alerts or click Check Now.</div>';
       } else {
         feedEl.innerHTML = st.activity.map(item => `
           <div class="activity-item">
             <div class="activity-top">
               <span>${esc(item.protocol_slug)} · ${esc(item.disposition)}</span>
-              <span style="color:var(--text-muted);">${esc((item.timestamp_utc || '').slice(11, 19))}Z</span>
+              <span class="mono" style="color:var(--text-muted);font-size:11px;">${esc((item.timestamp_utc || '').slice(11, 19))}Z</span>
             </div>
             <div class="activity-detail">${esc(item.detail)}</div>
           </div>
@@ -1549,9 +1657,9 @@
         await fetch('/api/actions/watchdog/toggle', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: nextEnabled, interval_sec: intervalSec }),
+          body: JSON.stringify({ enabled: nextEnabled, interval_sec: intervalSec, notify: true }),
         });
-        showToast(nextEnabled ? `24/7 Watchdog LIVE (interval ${intervalSec}s).` : '24/7 Watchdog stopped.');
+        showToast(nextEnabled ? `24/7 Alerts started (checking every ${Math.round(intervalSec / 60)} min).` : '24/7 Alerts paused.');
         await loadWatchdogStatus();
       } finally {
         navBtn.disabled = false; sideBtn.disabled = false;
@@ -1560,20 +1668,16 @@
 
     async function triggerResolve(dryRun) {
       const btn = document.getElementById(dryRun ? 'btn-resolve-preview' : 'btn-resolve-commit');
-      const outBox = document.getElementById('scoreboard-action-output');
+      const box = document.getElementById('scoreboard-action-output');
       btn.disabled = true;
-      showToast(dryRun ? 'Previewing live on-chain/market oracle states...' : 'Checking & committing due forecasts...', 15000);
+      box.style.display = 'block';
+      box.textContent = dryRun ? 'Checking live oracles for predictions ready to settle...' : 'Grading due predictions in the SHA-256 ledger...';
       try {
-        const res = await (await fetch(`/api/actions/resolve?dry_run=${dryRun ? 'true' : 'false'}`, { method: 'POST' })).json();
-        const rows = (res.previews || []).slice(0, 8).map(p =>
-          `${p.contract_id}/${p.pred_id} (${p.protocol_slug}) · due=${p.due} · outcome=${p.outcome ?? 'OPEN'} · ${p.note}`
-        ).join('\n');
-        outBox.style.display = 'block';
-        outBox.innerHTML = `
-          <div><strong>${dryRun ? 'Live Oracle Preview' : 'Forecast Resolution Commit'}</strong> — checked: <span class="mono">${res.checked}</span> · due: <span class="mono">${res.due_count}</span> · committed: <span class="mono">${res.committed_count}</span></div>
-          <pre>${esc(rows || 'No open forecast contracts in ledger.')}</pre>
-        `;
-        showToast(`Oracle check complete: ${res.checked} checked, ${res.committed_count} committed.`);
+        const res = await (await fetch(`/api/actions/resolve?dry_run=${dryRun}`, { method: 'POST' })).json();
+        const lines = (res.previews || []).slice(0, 10).map(p =>
+          `${p.protocol_slug} (${p.contract_id}) · settles ${p.resolve_at_utc.slice(0, 10)} · ${p.due ? 'READY' : 'WAITING'} · ${p.note}`
+        );
+        box.textContent = `${dryRun ? 'Preview' : 'Grading Complete'}: checked ${res.checked} predictions | ready=${res.due_count} | graded=${res.committed_count}\n` + (lines.join('\n') || 'No open predictions found.');
         await Promise.all([loadOverview(), loadScoreboard()]);
       } finally {
         btn.disabled = false;
@@ -1582,20 +1686,12 @@
 
     async function triggerProposeShadow() {
       const btn = document.getElementById('btn-propose-shadow');
-      const outBox = document.getElementById('scoreboard-action-output');
+      const box = document.getElementById('scoreboard-action-output');
       btn.disabled = true;
       try {
-        const res = await (await fetch('/api/actions/ratchet/propose', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ note: 'Prospective forward-only calibration candidate registered via Crux Console.' }),
-        })).json();
-        outBox.style.display = 'block';
-        outBox.innerHTML = `
-          <div><strong>Registered Forward-Only Shadow Candidate (Gate V5.1)</strong> — Trial <span class="mono">#${res.trial_number}</span> · <span class="mono">${esc(res.candidate_id)}</span></div>
-          <pre>path: ${esc(res.candidate_path)}\ncreated_at_utc: ${esc(res.created_at_utc)}\nsha256: ${esc(res.playbook_sha256)}</pre>
-        `;
-        showToast(`Registered shadow candidate ${res.candidate_id} (Trial #${res.trial_number}).`);
+        const res = await (await fetch('/api/actions/ratchet/propose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })).json();
+        box.style.display = 'block';
+        box.textContent = `Registered challenger ${res.candidate_id} (Trial #${res.trial_number}). It will only be graded on future predictions after creation.`;
         await Promise.all([loadOverview(), loadScoreboard()]);
       } finally {
         btn.disabled = false;
@@ -1604,23 +1700,24 @@
 
     async function triggerMetaPostmortem() {
       const btn = document.getElementById('btn-draft-postmortem');
-      const outBox = document.getElementById('scoreboard-action-output');
+      const box = document.getElementById('scoreboard-action-output');
       btn.disabled = true;
       try {
         const res = await (await fetch('/api/actions/ratchet/postmortem', { method: 'POST' })).json();
-        outBox.style.display = 'block';
-        outBox.innerHTML = `
-          <div><strong>Drafted Meta-Postmortem PR Patch</strong> — <span class="mono">${esc(res.candidate_id)}</span> (analyzed <span class="mono">${res.resolved_analyzed}</span> resolved forecasts)</div>
-          <pre>${esc(res.excerpt)}</pre>
-        `;
-        showToast(`Drafted Meta-Postmortem PR ${res.candidate_id} (human review required).`);
+        box.style.display = 'block';
+        box.textContent = `Drafted challenger review PR (${res.candidate_id}, Trial #${res.trial_number}):\n\n${res.excerpt || ''}`;
         await Promise.all([loadOverview(), loadScoreboard()]);
       } finally {
         btn.disabled = false;
       }
     }
 
-    (async function boot() {
+    (async function init() {
+      try {
+        if (localStorage.getItem('crux_hide_guide') === '1') {
+          document.getElementById('welcome-strip').style.display = 'none';
+        }
+      } catch {}
       await Promise.all([loadOverview(), loadProtocols(), loadWatchdogStatus()]);
       await reloadProtocolDetail();
     })();
