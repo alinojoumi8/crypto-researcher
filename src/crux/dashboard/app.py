@@ -8,9 +8,9 @@ import re
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..agents.crux_court import run_crux_court
 from ..cli import _run_audit_async
+from ..daemon.briefing import analyze_portfolio, run_daily_autopilot
 from ..daemon.filter_pipeline import MaterialityFilterPipeline
 from ..daemon.watchers import execute_watch_sweep_with_actions
 from ..gates.citation_linter import lint_markdown_output
@@ -42,6 +43,17 @@ from ..security.mcp_pin import inspect_mcp_lock_status
 from ..security.prior_masker import mask_user_query
 from ..security.quarantine import QuarantinedNarrative
 from ..storage.bitemporal import BiTemporalStore
+from .analytics import (
+    build_comparison_matrix,
+    build_investor_summary,
+    build_market_radar,
+    fmt_bps_display,
+    fmt_prob_pct,
+    friendly_chain_name,
+    latest_metric,
+    load_protocol_discrepancies,
+    load_protocol_receipts,
+)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -80,12 +92,28 @@ class RatchetProposeRequest(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
-class WatchdogLoopController:
-    """In-process 24/7 Tier-0 watchdog loop manager with live activity ring buffer."""
+class PortfolioItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    def __init__(self, *, vault_dir: Path, db_path: Path) -> None:
+    status: Literal["holding", "watching"] = "holding"
+    notes: str = Field(default="", max_length=300)
+
+
+class WatchdogLoopController:
+    """In-process 24/7 Tier-0 watchdog loop manager with daily autopilot brief & activity ring buffer."""
+
+    def __init__(
+        self,
+        *,
+        vault_dir: Path,
+        db_path: Path,
+        ledger_path: Path | None = None,
+        shadow_db_path: Path | None = None,
+    ) -> None:
         self.vault_dir = vault_dir
         self.db_path = db_path
+        self.ledger_path = ledger_path or Path(".crux-runtime/ledger/ledger.jsonl")
+        self.shadow_db_path = shadow_db_path or Path(".crux-runtime/shadow_ratchet.db")
         self.running: bool = False
         self.interval_sec: int = 300
         self.slugs: list[str] | None = None
@@ -173,6 +201,24 @@ class WatchdogLoopController:
                             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
                         }
                     )
+
+                # Isolate daily autopilot so a transient sweep error never blocks the daily brief & auto-resolver
+                try:
+                    brief_store = BiTemporalStore(self.db_path)
+                    today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    if brief_store.get_state("last_daily_brief_day_utc") != today_utc:
+                        await run_daily_autopilot(
+                            vault_dir=self.vault_dir,
+                            ledger_path=self.ledger_path,
+                            db_path=self.db_path,
+                            shadow_db_path=self.shadow_db_path,
+                            send_telegram=self.notify,
+                            commit_resolutions=True,
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    self.last_error = f"daily_brief: {exc}"
                 await asyncio.sleep(self.interval_sec)
         except asyncio.CancelledError:
             return
@@ -228,449 +274,6 @@ def _dossier_eval_timestamp(markdown: str) -> datetime | None:
         return None
 
 
-def _load_protocol_receipts(vault_dir: Path, slug: str) -> list[EvidenceReceipt]:
-    rcpt_dir = vault_dir / "protocols" / slug / "receipts"
-    if not rcpt_dir.exists():
-        return []
-    out: list[EvidenceReceipt] = []
-    for p in sorted(rcpt_dir.glob("E-*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
-        try:
-            out.append(EvidenceReceipt.model_validate_json(p.read_text(encoding="utf-8")))
-        except Exception:
-            continue
-    return out
-
-
-def _latest_metric(receipts: list[EvidenceReceipt], key: str) -> str | None:
-    for r in receipts:
-        if r.status == EvidenceStatus.VERIFIED and key in r.extracted_metrics:
-            return r.extracted_metrics[key]
-    return None
-
-
-def _latest_metric_with_receipt(receipts: list[EvidenceReceipt], key: str) -> tuple[str | None, str | None]:
-    for r in receipts:
-        if r.status == EvidenceStatus.VERIFIED and key in r.extracted_metrics:
-            return r.extracted_metrics[key], r.receipt_id
-    return None, None
-
-
-_CHAIN_LABELS: dict[str, str] = {
-    "eip155:1": "Ethereum",
-    "eip155:42161": "Arbitrum",
-    "eip155:10": "Optimism",
-    "eip155:8453": "Base",
-    "eip155:137": "Polygon",
-    "solana:mainnet-beta": "Solana",
-    "hyperliquid:l1": "Hyperliquid",
-}
-
-
-def _friendly_chain_name(chain_id: str) -> str:
-    return _CHAIN_LABELS.get(chain_id, chain_id)
-
-
-def _fmt_usd_short(raw: str | None) -> str:
-    if not raw:
-        return "N/A"
-    n = _safe_decimal(raw)
-    if n is None:
-        return str(raw)
-    abs_n = abs(n)
-    sign = "-" if n < 0 else ""
-    if abs_n >= Decimal("1000000000"):
-        return f"{sign}${(abs_n / Decimal('1000000000')).quantize(Decimal('0.01'))}B"
-    if abs_n >= Decimal("1000000"):
-        return f"{sign}${(abs_n / Decimal('1000000')).quantize(Decimal('0.01'))}M"
-    if abs_n >= Decimal("1000"):
-        return f"{sign}${(abs_n / Decimal('1000')).quantize(Decimal('0.1'))}K"
-    return f"{sign}${abs_n.quantize(Decimal('0.01'))}"
-
-
-def _safe_decimal(raw: str | None) -> Decimal | None:
-    if raw is None or raw == "":
-        return None
-    try:
-        return Decimal(str(raw))
-    except InvalidOperation:
-        return None
-
-
-def _fmt_bps_display(raw: str | None) -> str:
-    if not raw:
-        return "—"
-    bps = _safe_decimal(raw)
-    if bps is None:
-        return str(raw)
-    pct = (bps / Decimal("100")).quantize(Decimal("0.01"))
-    return f"{pct}% ({bps.quantize(Decimal('1'))} bps)"
-
-
-def _fmt_prob_pct(raw: str | Decimal | None, places: str = "1") -> str:
-    val = _safe_decimal(str(raw) if raw is not None else None)
-    if val is None:
-        return "—"
-    pct = (val * Decimal("100")).quantize(Decimal(places))
-    return f"{pct}%"
-
-
-def _load_protocol_discrepancies(vault_dir: Path, slug: str, rcpt_ids: set[str]) -> list[DiscrepancyRecord]:
-    discs: list[DiscrepancyRecord] = []
-    disc_file = vault_dir / "protocols" / slug / "discrepancies.jsonl"
-    if not disc_file.exists():
-        return discs
-    for line in disc_file.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            try:
-                d_obj = DiscrepancyRecord.model_validate_json(line)
-                if not d_obj.receipt_ids or any(rid in rcpt_ids for rid in d_obj.receipt_ids):
-                    discs.append(d_obj)
-            except Exception:
-                continue
-    return discs
-
-
-def _build_investor_summary(
-    entry: ProtocolEntry,
-    receipts: list[EvidenceReceipt],
-    discrepancies: list[DiscrepancyRecord],
-) -> dict[str, Any]:
-    """Build a deterministic, Decimal-exact plain-English investor summary from verified receipts."""
-    red_flags: list[dict[str, Any]] = []
-
-    # 1. Contract Safety ("Can devs rug, mint, or secretly change rules?")
-    # Read strictly from the SINGLE newest verified control-plane receipt so obsolete timelocks
-    # from older receipts can never be mixed with a newer proxy snapshot.
-    expected_ctrl_verifier = (
-        "solana_mint_authority_audit.py"
-        if entry.chain_id.startswith("solana:")
-        else "evm_proxy_admin_audit.py"
-    )
-    ctrl_receipt = next(
-        (
-            r
-            for r in receipts
-            if r.status == EvidenceStatus.VERIFIED and r.verifier_name == expected_ctrl_verifier
-        ),
-        None,
-    )
-    cm = ctrl_receipt.extracted_metrics if ctrl_receipt else {}
-    ctrl_rcpt = ctrl_receipt.receipt_id if ctrl_receipt else None
-
-    sol_mint = cm.get("mint_authority_active")
-    sol_freeze = cm.get("freeze_authority_active")
-    sol_upg = cm.get("program_upgradeable")
-    is_proxy = cm.get("is_upgradeable_proxy")
-    admin_eoa = cm.get("admin_is_eoa")
-    timelock_s = cm.get("timelock_delay_sec")
-    safe_thresh = cm.get("safe_threshold")
-    src_ver = cm.get("source_verified_any")
-    trait = cm.get("contract_trait")
-
-    if entry.chain_id.startswith("solana:"):
-        if sol_mint == "true":
-            c_status = "crit"
-            c_verdict = "Team can still mint new tokens"
-            c_detail = "Solana mint authority is active (supply is not locked)."
-            red_flags.append({
-                "severity": "high",
-                "title": "Active token mint authority",
-                "explanation": "The token issuer still holds permission to print unlimited new tokens on Solana.",
-                "receipt_id": ctrl_rcpt,
-            })
-        elif sol_freeze == "true":
-            c_status = "warn"
-            c_verdict = "Issuer can freeze wallets"
-            c_detail = "Minting is locked, but freeze authority remains active."
-            red_flags.append({
-                "severity": "medium",
-                "title": "Active wallet freeze authority",
-                "explanation": "The issuer can freeze token transfers for specific wallets on Solana.",
-                "receipt_id": ctrl_rcpt,
-            })
-        elif sol_upg == "true":
-            c_status = "warn"
-            c_verdict = "Mint locked, program upgradeable"
-            c_detail = "Token supply is fixed, though the on-chain program still has an active upgrade authority."
-        elif sol_mint == "false":
-            c_status = "ok"
-            c_verdict = "Supply locked (mint revoked)"
-            c_detail = "Verified on-chain: mint authority is permanently revoked."
-        else:
-            c_status = "warn"
-            c_verdict = "Not yet audited on-chain"
-            c_detail = "Click Refresh Live Data to verify Solana mint and program permissions."
-    else:
-        tl_sec = _safe_decimal(timelock_s)
-        if admin_eoa == "true":
-            c_status = "crit"
-            c_verdict = "Single wallet controls upgrades"
-            c_detail = "Admin is a regular wallet (EOA), not a multisig or timelock."
-            red_flags.append({
-                "severity": "high",
-                "title": "Single-wallet upgrade control",
-                "explanation": "One private key can upgrade this smart contract without multisig approval.",
-                "receipt_id": ctrl_rcpt,
-            })
-        elif is_proxy == "true":
-            if tl_sec is not None and tl_sec >= Decimal("172800"):
-                tl_hours = (tl_sec / Decimal("3600")).quantize(Decimal("1"))
-                c_status = "ok"
-                c_verdict = f"Upgradeable with {tl_hours}h timelock"
-                c_detail = "Code is public and users get at least 48 hours notice before any upgrade."
-            else:
-                c_status = "warn"
-                c_verdict = "Upgradeable contract (watch admin)"
-                parts = []
-                if src_ver == "true":
-                    parts.append("source code verified")
-                if safe_thresh:
-                    parts.append(f"Safe multisig ({safe_thresh} signers)")
-                else:
-                    parts.append("no verified 48h timelock")
-                c_detail = "Contract can be changed by its admin (" + ", ".join(parts) + ")."
-                red_flags.append({
-                    "severity": "medium",
-                    "title": "Upgradeable smart contract",
-                    "explanation": "The core contract uses a proxy that can be upgraded; watch governance and admin changes.",
-                    "receipt_id": ctrl_rcpt,
-                })
-        elif is_proxy == "false":
-            c_status = "ok"
-            c_verdict = "Fixed contract (non-upgradeable)"
-            c_detail = "Standard non-proxy contract verified directly on-chain."
-        else:
-            c_status = "warn"
-            c_verdict = "Control check pending"
-            c_detail = "Run Refresh Live Data to inspect live smart-contract ownership."
-        if trait in {"rebasing", "fee_on_transfer"}:
-            red_flags.append({
-                "severity": "medium",
-                "title": f"Special token mechanic ({trait.replace('_', ' ')})",
-                "explanation": "Token balances shift automatically or deduct fees on transfer — verify DeFi compatibility.",
-                "receipt_id": ctrl_rcpt,
-            })
-
-    # 2. Real TVL & Revenue ("Is the money real or inflated?")
-    net_tvl, tvl_rcpt = _latest_metric_with_receipt(receipts, "net_deduplicated_tvl_usd")
-    gross_tvl, _ = _latest_metric_with_receipt(receipts, "gross_tvl_usd")
-    excl_pct, _ = _latest_metric_with_receipt(receipts, "excluded_tvl_pct")
-    ann_fees, fee_rcpt = _latest_metric_with_receipt(receipts, "annualized_fees_usd")
-    rev_pct, _ = _latest_metric_with_receipt(receipts, "revenue_to_fees_pct")
-    econ_rcpt = tvl_rcpt or fee_rcpt
-    excl_d = _safe_decimal(excl_pct)
-    if net_tvl or ann_fees:
-        if excl_d is not None and excl_d >= Decimal("35"):
-            e_status = "warn"
-            e_verdict = f"{_fmt_usd_short(net_tvl)} real TVL ({excl_d.quantize(Decimal('1'))}% fluff cut)"
-            e_detail = f"Headline TVL is {_fmt_usd_short(gross_tvl)}, but {excl_d.quantize(Decimal('0.1'))}% is borrowed/double-counted. Fees: {_fmt_usd_short(ann_fees)}/yr."
-            red_flags.append({
-                "severity": "medium",
-                "title": f"Headline TVL inflated by {excl_d.quantize(Decimal('0.1'))}%",
-                "explanation": f"Stripping borrowed and double-counted assets cuts TVL from {_fmt_usd_short(gross_tvl)} to {_fmt_usd_short(net_tvl)}.",
-                "receipt_id": econ_rcpt,
-            })
-        elif excl_d is not None and excl_d >= Decimal("20"):
-            e_status = "warn"
-            e_verdict = f"{_fmt_usd_short(net_tvl)} real TVL · {_fmt_usd_short(ann_fees)}/yr fees"
-            e_detail = f"{excl_d.quantize(Decimal('0.1'))}% borrowed/double-counted TVL removed from {_fmt_usd_short(gross_tvl)} headline."
-        else:
-            e_status = "ok"
-            tvl_part = f"{_fmt_usd_short(net_tvl)} real TVL" if net_tvl else "TVL N/A"
-            fee_part = f"{_fmt_usd_short(ann_fees)}/yr fees" if ann_fees else "Fees N/A"
-            e_verdict = f"{tvl_part} · {fee_part}"
-            if rev_pct:
-                e_detail = f"Protocol keeps {rev_pct}% of fees as net revenue."
-            elif excl_d is not None:
-                e_detail = f"Verified from DefiLlama ({excl_d.quantize(Decimal('0.1'))}% borrowed/double-counted TVL excluded)."
-            else:
-                e_detail = "Verified from DefiLlama (double-count exclusion breakdown not reported for this asset)."
-    else:
-        e_status = "warn"
-        e_verdict = "Economics data unavailable"
-        e_detail = "No DefiLlama TVL or fee feed matched this asset."
-
-    # 3. Exit Liquidity ("Can you sell $250K without crashing the price?")
-    slip_250k, liq_rcpt = _latest_metric_with_receipt(receipts, "sell_impact_250k_bps")
-    depth_2pct, _ = _latest_metric_with_receipt(receipts, "cex_depth_plus_minus_2pct_usd")
-    dex_50k, _ = _latest_metric_with_receipt(receipts, "dex_sell_impact_50k_bps")
-    wash_ratio, _ = _latest_metric_with_receipt(receipts, "dex_vol_to_liquidity_ratio")
-    slip_d = _safe_decimal(slip_250k)
-    dex_50k_d = _safe_decimal(dex_50k)
-    if slip_250k == "BOOK_EXHAUSTED":
-        l_status = "crit"
-        l_verdict = "Danger: Orderbook too thin for $250K"
-        l_detail = f"Live bids within ±2% hold only {_fmt_usd_short(depth_2pct)} — large sells face severe slippage."
-        red_flags.append({
-            "severity": "high",
-            "title": "Thin exit liquidity (book exhausted)",
-            "explanation": f"Selling $250K exhausts visible bids (only {_fmt_usd_short(depth_2pct)} within ±2%).",
-            "receipt_id": liq_rcpt,
-        })
-    elif slip_d is not None:
-        impact_pct = (slip_d / Decimal("100")).quantize(Decimal("0.01"))
-        if impact_pct >= Decimal("2.00"):
-            l_status = "crit"
-            l_verdict = f"{impact_pct}% loss selling $250K (Thin)"
-            l_detail = f"±2% orderbook depth is {_fmt_usd_short(depth_2pct)} — expect heavy slippage on exits."
-            red_flags.append({
-                "severity": "high",
-                "title": f"High exit slippage ({impact_pct}% on $250K)",
-                "explanation": "Orderbooks are thin relative to a $250K exit size.",
-                "receipt_id": liq_rcpt,
-            })
-        elif impact_pct >= Decimal("0.75"):
-            l_status = "warn"
-            l_verdict = f"{impact_pct}% impact selling $250K"
-            l_detail = f"Moderate slippage ({slip_250k} bps). Live ±2% bid/ask depth: {_fmt_usd_short(depth_2pct)}."
-        else:
-            l_status = "ok"
-            l_verdict = f"{impact_pct}% impact selling $250K (Deep)"
-            l_detail = f"Healthy exit liquidity with {_fmt_usd_short(depth_2pct)} within ±2% of mid-price."
-        if dex_50k_d is not None:
-            dex_pct = (dex_50k_d / Decimal("100")).quantize(Decimal("0.01"))
-            l_detail += f" On-chain DEX $50K sell impact: {dex_pct}%."
-    else:
-        l_status = "warn"
-        l_verdict = "No live orderbook matched"
-        l_detail = "Click Refresh Live Data or configure a CEX/DEX pair to measure real exit slippage."
-
-    wash_d = _safe_decimal(wash_ratio)
-    if wash_d is not None and wash_d > Decimal("20"):
-        red_flags.append({
-            "severity": "medium",
-            "title": f"Unusual DEX volume/liquidity ratio ({wash_d.quantize(Decimal('0.1'))}x)",
-            "explanation": "24h DEX volume is unusually high compared to pool liquidity — possible wash trading or bot churn.",
-            "receipt_id": liq_rcpt,
-        })
-
-    # 4. Team & Governance ("Active developers & decentralized voting?")
-    commits_90d, gov_rcpt = _latest_metric_with_receipt(receipts, "commits_90d_substantive")
-    top3_pct, snap_rcpt = _latest_metric_with_receipt(receipts, "snapshot_top3_voter_pct")
-    nakamoto, _ = _latest_metric_with_receipt(receipts, "snapshot_nakamoto_coeff")
-    top3_d = _safe_decimal(top3_pct)
-    comm_d = _safe_decimal(commits_90d)
-    if top3_d is not None and top3_d >= Decimal("60"):
-        g_status = "warn"
-        g_rcpt = snap_rcpt
-        g_verdict = f"Whale-dominated voting ({top3_d.quantize(Decimal('1'))}% top 3)"
-        g_detail = f"Top 3 voters cast {top3_d.quantize(Decimal('0.1'))}% of recent governance votes (Nakamoto coeff: {nakamoto or '—'})."
-        red_flags.append({
-            "severity": "medium",
-            "title": f"Centralized governance ({top3_d.quantize(Decimal('0.1'))}% top-3 vote share)",
-            "explanation": "A small group of whale wallets controls recent Snapshot governance outcomes.",
-            "receipt_id": g_rcpt,
-        })
-    elif comm_d is not None and comm_d >= Decimal("10"):
-        g_status = "ok"
-        g_rcpt = gov_rcpt
-        g_verdict = f"Active core dev ({int(comm_d)} commits / 90d)"
-        g_detail = (
-            f"Top 3 voters hold {top3_d.quantize(Decimal('0.1'))}% of votes."
-            if top3_d is not None
-            else "Consistent substantive engineering commits on public GitHub."
-        )
-    elif comm_d is not None:
-        g_status = "warn"
-        g_rcpt = gov_rcpt
-        g_verdict = f"Quiet repo ({int(comm_d)} commits / 90d)"
-        g_detail = "Low recent commits on the tracked public repo (development may happen on a newer repo or private branch)."
-    elif top3_d is not None:
-        g_status = "ok"
-        g_rcpt = snap_rcpt
-        g_verdict = f"Governance checked ({top3_d.quantize(Decimal('1'))}% top-3 share)"
-        g_detail = f"Snapshot voting concentration measured (Nakamoto coeff: {nakamoto or '—'})."
-    else:
-        g_status = "warn"
-        g_rcpt = None
-        g_verdict = "Governance check pending"
-        g_detail = "No GitHub commit or Snapshot voting receipt verified for this asset yet."
-
-    # Merge any high/critical persisted discrepancies not already represented
-    seen_titles = {f["title"].lower() for f in red_flags}
-    for d in discrepancies:
-        sev = d.severity.value.lower()
-        if sev not in {"critical", "high"}:
-            continue
-        t = f"{d.domain.replace('_', ' ').title()}: {d.status.value.replace('_', ' ').lower()}"
-        if t.lower() in seen_titles:
-            continue
-        seen_titles.add(t.lower())
-        red_flags.append({
-            "severity": "high" if sev == "critical" else "medium",
-            "title": t,
-            "explanation": d.verified_reality[:200],
-            "receipt_id": d.receipt_ids[0] if d.receipt_ids else None,
-        })
-
-    checks = [
-        {
-            "key": "safety",
-            "title": "Contract Safety",
-            "question": "Can devs rug or change rules?",
-            "status": c_status,
-            "verdict": c_verdict,
-            "detail": c_detail,
-            "receipt_id": ctrl_rcpt,
-        },
-        {
-            "key": "economics",
-            "title": "Real TVL & Fees",
-            "question": "Is the money real or inflated?",
-            "status": e_status,
-            "verdict": e_verdict,
-            "detail": e_detail,
-            "receipt_id": econ_rcpt,
-        },
-        {
-            "key": "liquidity",
-            "title": "Exit Liquidity",
-            "question": "Can you sell $250K safely?",
-            "status": l_status,
-            "verdict": l_verdict,
-            "detail": l_detail,
-            "receipt_id": liq_rcpt,
-        },
-        {
-            "key": "governance",
-            "title": "Devs & Governance",
-            "question": "Active team & fair voting?",
-            "status": g_status,
-            "verdict": g_verdict,
-            "detail": g_detail,
-            "receipt_id": g_rcpt,
-        },
-    ]
-
-    statuses = {c["status"] for c in checks}
-    if "crit" in statuses or any(f["severity"] == "high" for f in red_flags):
-        risk_level, risk_label = "high", "High Risk"
-    elif "warn" in statuses or red_flags:
-        risk_level, risk_label = "caution", "Caution — Review Flags"
-    else:
-        risk_level, risk_label = "low", "Low Risk"
-
-    tvl_txt = f"{_fmt_usd_short(net_tvl)} in real TVL" if net_tvl else "verified on-chain data"
-    fee_txt = f" and {_fmt_usd_short(ann_fees)}/yr in fees" if ann_fees else ""
-    if risk_level == "high":
-        top_issue = red_flags[0]["title"].lower() if red_flags else "critical risk flags"
-        headline = f"{entry.name} shows {tvl_txt}{fee_txt}, but carries a high-risk warning: {top_issue}."
-    elif risk_level == "caution":
-        top_issue = red_flags[0]["title"].lower() if red_flags else "items worth monitoring"
-        headline = f"{entry.name} shows {tvl_txt}{fee_txt} — review {len(red_flags) or 1} caution item(s), led by {top_issue}."
-    else:
-        headline = f"{entry.name} passes all 4 live checks with {tvl_txt}{fee_txt} and no critical red flags detected."
-
-    return {
-        "risk_level": risk_level,
-        "risk_label": risk_label,
-        "chain_label": _friendly_chain_name(entry.chain_id),
-        "headline": headline,
-        "checks": checks,
-        "red_flags": red_flags[:5],
-    }
-
-
 def create_dashboard_app(
     *,
     vault_dir: Path = Path("crux-vault"),
@@ -679,7 +282,12 @@ def create_dashboard_app(
     shadow_db_path: Path = Path(".crux-runtime/shadow_ratchet.db"),
 ) -> FastAPI:
     load_local_env()
-    watchdog_ctrl = WatchdogLoopController(vault_dir=vault_dir, db_path=db_path)
+    watchdog_ctrl = WatchdogLoopController(
+        vault_dir=vault_dir,
+        db_path=db_path,
+        ledger_path=ledger_path,
+        shadow_db_path=shadow_db_path,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -720,7 +328,7 @@ def create_dashboard_app(
         court_verdicts = 0
 
         for slug in reg:
-            rcpts = _load_protocol_receipts(vault_dir, slug)
+            rcpts = load_protocol_receipts(vault_dir, slug)
             total_receipts += len(rcpts)
             verified_receipts += sum(1 for r in rcpts if r.status == EvidenceStatus.VERIFIED)
             dossier = vault_dir / "protocols" / slug / "dossier.md"
@@ -807,21 +415,21 @@ def create_dashboard_app(
     async def api_protocols() -> list[dict[str, Any]]:
         reg = load_registry(vault_dir)
         store = BiTemporalStore(db_path)
+        portfolio_map = {item["protocol_slug"]: item["status"] for item in store.list_portfolio()}
         items: list[dict[str, Any]] = []
         for slug, entry in reg.items():
-            rcpts = _load_protocol_receipts(vault_dir, slug)
+            rcpts = load_protocol_receipts(vault_dir, slug)
             ver = sum(1 for r in rcpts if r.status == EvidenceStatus.VERIFIED)
             dossier_exists = (vault_dir / "protocols" / slug / "dossier.md").exists()
             court_exists = (vault_dir / "protocols" / slug / "court_verdict.md").exists()
             claims = store.list_active_claims(slug)
 
-            # Reuse exact _build_investor_summary risk logic so Watchlist & Token Detail always agree
-            discs = _load_protocol_discrepancies(vault_dir, slug, {r.receipt_id for r in rcpts})
-            inv_sum = _build_investor_summary(entry, rcpts, discs)
+            discs = load_protocol_discrepancies(vault_dir, slug, {r.receipt_id for r in rcpts})
+            inv_sum = build_investor_summary(entry, rcpts, discs)
             r_lvl = inv_sum["risk_level"]
             health = "critical" if r_lvl == "high" else ("warn" if r_lvl == "caution" else "verified")
             risk_label = "High Risk" if r_lvl == "high" else ("Caution" if r_lvl == "caution" else "Low Risk")
-            slip_250k = _latest_metric(rcpts, "sell_impact_250k_bps")
+            slip_250k = latest_metric(rcpts, "sell_impact_250k_bps")
             items.append(
                 {
                     "slug": slug,
@@ -829,7 +437,7 @@ def create_dashboard_app(
                     "category": entry.category,
                     "tier": entry.tier,
                     "chain_id": entry.chain_id,
-                    "chain_label": _friendly_chain_name(entry.chain_id),
+                    "chain_label": friendly_chain_name(entry.chain_id),
                     "token_address": entry.token_address,
                     "tradoor_deep_link": build_tradoor_deep_link(entry.tradoor_market),
                     "receipts_verified": ver,
@@ -837,11 +445,12 @@ def create_dashboard_app(
                     "has_dossier": dossier_exists,
                     "has_court": court_exists,
                     "active_claims": len(claims),
-                    "net_tvl_usd": _latest_metric(rcpts, "net_deduplicated_tvl_usd"),
-                    "annualized_fees_usd": _latest_metric(rcpts, "annualized_fees_usd"),
+                    "net_tvl_usd": latest_metric(rcpts, "net_deduplicated_tvl_usd"),
+                    "annualized_fees_usd": latest_metric(rcpts, "annualized_fees_usd"),
                     "sell_impact_250k_bps": slip_250k,
                     "health": health,
                     "risk_label": risk_label,
+                    "portfolio_status": portfolio_map.get(slug),
                 }
             )
         return items
@@ -853,7 +462,7 @@ def create_dashboard_app(
             raise HTTPException(status_code=404, detail=f"Unknown protocol: {slug}")
         entry = reg[slug]
         proto_dir = vault_dir / "protocols" / slug
-        rcpts = _load_protocol_receipts(vault_dir, slug)
+        rcpts = load_protocol_receipts(vault_dir, slug)
         dossier_md = (proto_dir / "dossier.md").read_text(encoding="utf-8") if (proto_dir / "dossier.md").exists() else ""
         court_md = (proto_dir / "court_verdict.md").read_text(encoding="utf-8") if (proto_dir / "court_verdict.md").exists() else ""
         rmap = {r.receipt_id: r for r in rcpts}
@@ -868,9 +477,10 @@ def create_dashboard_app(
 
         store = BiTemporalStore(db_path)
         claims = [c.model_dump(mode="json") for c in store.list_active_claims(slug)]
+        portfolio_item = next((p for p in store.list_portfolio() if p["protocol_slug"] == slug), None)
 
-        discs = _load_protocol_discrepancies(vault_dir, slug, {r.receipt_id for r in rcpts})
-        investor_summary = _build_investor_summary(entry, rcpts, discs)
+        discs = load_protocol_discrepancies(vault_dir, slug, {r.receipt_id for r in rcpts})
+        investor_summary = build_investor_summary(entry, rcpts, discs)
 
         sim_data: dict[str, Any] | None = None
         if any(r.status == EvidenceStatus.VERIFIED for r in rcpts):
@@ -890,7 +500,7 @@ def create_dashboard_app(
                         "net_flow_balance_usd": str(s.net_flow_balance_usd),
                         "projected_tvl_usd": str(s.projected_tvl_usd),
                         "estimated_exit_slippage_bps": str(s.estimated_exit_slippage_bps),
-                        "estimated_exit_slippage_display": _fmt_bps_display(str(s.estimated_exit_slippage_bps)),
+                        "estimated_exit_slippage_display": fmt_bps_display(str(s.estimated_exit_slippage_bps)),
                         "solvency_flag": s.solvency_flag,
                     }
                     for s in scenarios
@@ -900,29 +510,30 @@ def create_dashboard_app(
         return {
             "protocol": entry.model_dump(mode="json"),
             "tradoor_deep_link": build_tradoor_deep_link(entry.tradoor_market),
+            "portfolio_status": portfolio_item["status"] if portfolio_item else None,
             "investor_summary": investor_summary,
             "kpis": {
-                "gross_tvl_usd": _latest_metric(rcpts, "gross_tvl_usd"),
-                "net_tvl_usd": _latest_metric(rcpts, "net_deduplicated_tvl_usd"),
-                "excluded_tvl_pct": _latest_metric(rcpts, "excluded_tvl_pct"),
-                "annualized_fees_usd": _latest_metric(rcpts, "annualized_fees_usd"),
-                "fees_30d_usd": _latest_metric(rcpts, "fees_30d_usd"),
-                "revenue_30d_usd": _latest_metric(rcpts, "revenue_30d_usd"),
-                "revenue_to_fees_pct": _latest_metric(rcpts, "revenue_to_fees_pct"),
-                "fdv_usd": _latest_metric(rcpts, "fdv_usd"),
-                "mid_price_usd": _latest_metric(rcpts, "mid_price_usd"),
-                "depth_2pct_usd": _latest_metric(rcpts, "cex_depth_plus_minus_2pct_usd"),
-                "sell_impact_250k_bps": _latest_metric(rcpts, "sell_impact_250k_bps"),
-                "dex_sell_impact_50k_bps": _latest_metric(rcpts, "dex_sell_impact_50k_bps"),
-                "elr_250k": _latest_metric(rcpts, "executable_liquidity_ratio_250k"),
-                "proxy_standard": _latest_metric(rcpts, "proxy_standard"),
-                "is_token_2022": _latest_metric(rcpts, "is_token_2022"),
-                "mint_authority_active": _latest_metric(rcpts, "mint_authority_active"),
-                "program_upgradeable": _latest_metric(rcpts, "program_upgradeable"),
-                "extension_count": _latest_metric(rcpts, "extension_count"),
-                "commits_90d_substantive": _latest_metric(rcpts, "commits_90d_substantive"),
-                "snapshot_top3_voter_pct": _latest_metric(rcpts, "snapshot_top3_voter_pct"),
-                "snapshot_nakamoto_coeff": _latest_metric(rcpts, "snapshot_nakamoto_coeff"),
+                "gross_tvl_usd": latest_metric(rcpts, "gross_tvl_usd"),
+                "net_tvl_usd": latest_metric(rcpts, "net_deduplicated_tvl_usd"),
+                "excluded_tvl_pct": latest_metric(rcpts, "excluded_tvl_pct"),
+                "annualized_fees_usd": latest_metric(rcpts, "annualized_fees_usd"),
+                "fees_30d_usd": latest_metric(rcpts, "fees_30d_usd"),
+                "revenue_30d_usd": latest_metric(rcpts, "revenue_30d_usd"),
+                "revenue_to_fees_pct": latest_metric(rcpts, "revenue_to_fees_pct"),
+                "fdv_usd": latest_metric(rcpts, "fdv_usd"),
+                "mid_price_usd": latest_metric(rcpts, "mid_price_usd"),
+                "depth_2pct_usd": latest_metric(rcpts, "cex_depth_plus_minus_2pct_usd"),
+                "sell_impact_250k_bps": latest_metric(rcpts, "sell_impact_250k_bps"),
+                "dex_sell_impact_50k_bps": latest_metric(rcpts, "dex_sell_impact_50k_bps"),
+                "elr_250k": latest_metric(rcpts, "executable_liquidity_ratio_250k"),
+                "proxy_standard": latest_metric(rcpts, "proxy_standard"),
+                "is_token_2022": latest_metric(rcpts, "is_token_2022"),
+                "mint_authority_active": latest_metric(rcpts, "mint_authority_active"),
+                "program_upgradeable": latest_metric(rcpts, "program_upgradeable"),
+                "extension_count": latest_metric(rcpts, "extension_count"),
+                "commits_90d_substantive": latest_metric(rcpts, "commits_90d_substantive"),
+                "snapshot_top3_voter_pct": latest_metric(rcpts, "snapshot_top3_voter_pct"),
+                "snapshot_nakamoto_coeff": latest_metric(rcpts, "snapshot_nakamoto_coeff"),
             },
             "dossier_markdown": dossier_md,
             "dossier_gate_d2_passed": dossier_gate_passed,
@@ -933,10 +544,57 @@ def create_dashboard_app(
             "simulation": sim_data,
         }
 
+    @app.get("/api/radar")
+    async def api_radar() -> dict[str, Any]:
+        """Scan all registered protocols deterministically for live risks, funding extremes, governance & fee leaders."""
+        return build_market_radar(vault_dir)
+
+    @app.get("/api/compare")
+    async def api_compare(slugs: str = Query("aave,compound,morpho")) -> dict[str, Any]:
+        """Compare 2 to 4 protocols side-by-side with Decimal-exact verified metrics."""
+        slug_list = [s.strip().lower() for s in slugs.split(",") if s.strip()]
+        try:
+            return build_comparison_matrix(slug_list, vault_dir)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/portfolio")
+    async def api_portfolio() -> dict[str, Any]:
+        """Return pinned holdings/watch items plus shared Portfolio Domino Risk analysis."""
+        return analyze_portfolio(vault_dir=vault_dir, db_path=db_path)
+
+    @app.put("/api/portfolio/{slug}")
+    async def api_portfolio_upsert(slug: str, req: PortfolioItemRequest) -> dict[str, Any]:
+        reg = load_registry(vault_dir)
+        if slug not in reg:
+            raise HTTPException(status_code=404, detail=f"Unknown protocol: {slug}")
+        store = BiTemporalStore(db_path)
+        item = store.upsert_portfolio_item(protocol_slug=slug, status=req.status, notes=req.notes)
+        return {"status": "ok", "item": item}
+
+    @app.delete("/api/portfolio/{slug}")
+    async def api_portfolio_delete(slug: str) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        removed = store.remove_portfolio_item(slug)
+        return {"status": "ok", "removed": removed}
+
+    @app.post("/api/actions/daily-brief")
+    async def api_daily_brief(send_telegram: bool = Query(False)) -> dict[str, Any]:
+        """Preview or send today's <=120-word Morning Brief to Telegram + auto-grade matured predictions."""
+        return await run_daily_autopilot(
+            vault_dir=vault_dir,
+            ledger_path=ledger_path,
+            db_path=db_path,
+            shadow_db_path=shadow_db_path,
+            send_telegram=send_telegram,
+            commit_resolutions=send_telegram,
+        )
+
     @app.get("/api/contagion")
     async def api_contagion(origin: str = Query("oracle:chainlink")) -> dict[str, Any]:
         g = ContagionGraph()
         g.ingest_vault_shared_admins(vault_dir)
+        g.ingest_registry_dependencies(vault_dir)
         hits, elapsed_ms = g.query_blast_radius(origin)
         chokepoints = g.top_systemic_chokepoints(limit=10)
         all_edges = [
@@ -971,8 +629,8 @@ def create_dashboard_app(
                 preds = []
                 for p in c.get("falsifiable_predictions") or []:
                     p_copy = dict(p)
-                    p_copy["p_model_pct"] = _fmt_prob_pct(p.get("p_model"), "1")
-                    p_copy["p_baseline_pct"] = _fmt_prob_pct(p.get("p_baseline"), "1")
+                    p_copy["p_model_pct"] = fmt_prob_pct(p.get("p_model"), "1")
+                    p_copy["p_baseline_pct"] = fmt_prob_pct(p.get("p_baseline"), "1")
                     preds.append(p_copy)
                 c_copy["falsifiable_predictions"] = preds
                 enriched.append(c_copy)
@@ -1002,7 +660,7 @@ def create_dashboard_app(
                     "market_id": res.market_id,
                     "question": res.question,
                     "p_baseline": str(res.p_baseline),
-                    "p_baseline_pct": _fmt_prob_pct(res.p_baseline, "0.1"),
+                    "p_baseline_pct": fmt_prob_pct(res.p_baseline, "0.1"),
                     "liquidity_or_oi_usd": str(res.liquidity_or_oi_usd),
                     "receipt_id": res.receipt.receipt_id,
                     "metrics": res.receipt.extracted_metrics,
@@ -1039,7 +697,7 @@ def create_dashboard_app(
             raise HTTPException(status_code=404, detail=f"Unknown protocol: {slug}")
         entry = reg[slug]
         proto_dir = vault_dir / "protocols" / slug
-        rcpts = _load_protocol_receipts(vault_dir, slug)
+        rcpts = load_protocol_receipts(vault_dir, slug)
         if not rcpts:
             _, rcpts, _, _ = await _run_audit_async(
                 entry,

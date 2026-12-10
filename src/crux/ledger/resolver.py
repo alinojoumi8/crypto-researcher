@@ -538,7 +538,22 @@ async def resolve_open_predictions(
                 )
                 continue
 
-            outcome = evaluate_oracle_template(tmpl, obs)
+            try:
+                outcome = evaluate_oracle_template(tmpl, obs)
+            except (ValueError, KeyError) as exc:
+                results.append(
+                    ResolutionPreview(
+                        cid,
+                        pid,
+                        slug,
+                        is_due,
+                        p["resolve_at_utc"],
+                        None,
+                        rcpt.receipt_id,
+                        f"Fail-closed oracle skip: {exc}",
+                    )
+                )
+                continue
             rid = rcpt.receipt_id
             if is_due and not dry_run:
                 rcpt_dir = vault_dir / "protocols" / slug / "receipts"
