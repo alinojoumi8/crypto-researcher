@@ -7,6 +7,7 @@ Physically separates:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 from datetime import datetime, timezone
@@ -29,6 +30,7 @@ from .x402_guard import X402PolicyError, X402SpendGuard
 load_local_env()
 app = FastAPI(title="Crux Read-Only Data Proxy", version="0.2.0")
 _x402_guard = X402SpendGuard()
+_x402_lock = asyncio.Lock()
 
 DETERMINISTIC_ALLOW_HOSTS: set[str] = {
     "eth.llamarpc.com",
@@ -71,6 +73,11 @@ DETERMINISTIC_POST_ALLOW_HOSTS: set[str] = {
     "api.hyperliquid.xyz",
     "hub.snapshot.org",
     "api.tally.xyz",
+    "eth.hypersync.xyz",
+    "arbitrum.hypersync.xyz",
+    "base.hypersync.xyz",
+    "optimism.hypersync.xyz",
+    "polygon.hypersync.xyz",
 }
 
 NARRATIVE_ALLOW_HOSTS: set[str] = {
@@ -243,8 +250,18 @@ async def deterministic_post(req: ProxyPostRequest) -> dict[str, Any]:
         forbidden_prefixes = ("eth_send", "eth_sign", "personal_", "wallet_", "sendTransaction", "sendRawTransaction")
         if method_val.startswith(forbidden_prefixes):
             raise HTTPException(status_code=403, detail=f"Write/signing RPC method blocked on POST: {method_val}")
+    post_headers: dict[str, str] = {"Accept": "application/json", "Content-Type": "application/json"}
+    req_host = (urlparse(req.url).hostname or "").lower()
+    if req_host.endswith(".hypersync.xyz"):
+        if hs_tok := os.getenv("ENVIO_HYPERSYNC_TOKEN", "").strip():
+            post_headers["Authorization"] = f"Bearer {hs_tok}"
     try:
-        resp = await safe_http_post(req.url, allow_hosts=DETERMINISTIC_POST_ALLOW_HOSTS, json_body=req.json_body)
+        resp = await safe_http_post(
+            req.url,
+            allow_hosts=DETERMINISTIC_POST_ALLOW_HOSTS,
+            json_body=req.json_body,
+            headers=post_headers,
+        )
     except ProxySecurityError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
@@ -477,17 +494,22 @@ async def deterministic_x402(req: X402FetchRequest) -> dict[str, Any]:
             "failure_reason": "x402 policy passed caps, but proxy micro-wallet signing is disabled (Gate V3.1 fail-closed)",
         }
 
-    try:
-        resp = await safe_http_get(req.url, allow_hosts=set(_x402_guard.allow_hosts))
-    except ProxySecurityError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    if resp.status_code != 200:
-        return {
-            "status": "UNVERIFIED",
-            "http_status": resp.status_code,
-            "failure_reason": f"x402 upstream returned HTTP {resp.status_code}",
-        }
-    auth = _x402_guard.authorize_payment(url=req.url, demanded_usd=amt, now=now)
+    async with _x402_lock:
+        try:
+            _x402_guard.validate_policy(url=req.url, demanded_usd=amt, now=now)
+        except (X402PolicyError, ValueError, ArithmeticError) as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        try:
+            resp = await safe_http_get(req.url, allow_hosts=set(_x402_guard.allow_hosts))
+        except ProxySecurityError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if resp.status_code != 200:
+            return {
+                "status": "UNVERIFIED",
+                "http_status": resp.status_code,
+                "failure_reason": f"x402 upstream returned HTTP {resp.status_code}",
+            }
+        auth = _x402_guard.authorize_payment(url=req.url, demanded_usd=amt, now=now)
     return {
         "status": "VERIFIED",
         "http_status": 200,

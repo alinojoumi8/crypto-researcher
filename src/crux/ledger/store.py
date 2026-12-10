@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,8 @@ class HashChainLedger:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         env_mirror = os.getenv("CRUX_LEDGER_MIRROR_DIR", "").strip()
         self.mirror_dir: Path | None = Path(mirror_dir) if mirror_dir else (Path(env_mirror) if env_mirror else None)
+        if self.mirror_dir is not None and self.mirror_dir.resolve() == self.path.parent.resolve():
+            raise ValueError("CRUX_LEDGER_MIRROR_DIR must not resolve to the primary ledger directory")
 
     def _read_entries(self) -> list[dict[str, Any]]:
         if not self.path.exists():
@@ -109,9 +112,9 @@ class HashChainLedger:
             self._sync_mirror()
         except ValueError:
             raise
-        except Exception:
-            # Primary append already committed cleanly; mirror failure must not mask the committed record
-            pass
+        except Exception as exc:
+            # Primary append already committed cleanly; surface mirror drift via warning instead of silent pass
+            warnings.warn(f"Ledger mirror sync failed ({self.mirror_dir}): {type(exc).__name__}: {exc}", stacklevel=2)
         return record
 
     def commit_contract(self, contract: CruxForecastContract) -> dict[str, Any]:

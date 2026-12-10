@@ -154,14 +154,10 @@ def build_forecast_contract(
             for r in receipts
             if r.verifier_name == "evm_proxy_admin_audit.py"
             and r.status == EvidenceStatus.VERIFIED
-            and str(r.metadata.get("target_address", "")).lower() == target_contract.lower()
-        ),
-        None,
-    ) or next(
-        (
-            r
-            for r in receipts
-            if r.verifier_name == "evm_proxy_admin_audit.py" and r.status == EvidenceStatus.VERIFIED
+            and (
+                str(r.metadata.get("target_address", "")).lower() == target_contract.lower()
+                or (not r.metadata.get("target_address") and r.canonical_asset.token_address.lower() == target_contract.lower())
+            )
         ),
         None,
     )
