@@ -845,7 +845,7 @@
                 <span>Mechanism Stress Simulator</span>
                 <span class="mono nowrap" id="sim-calc-id">—</span>
               </div>
-              <p class="section-hint">Deterministic 4-regime Decimal simulation (Bull, Base, Bear, Liquidity Freeze) with cryptographic CalcReceipt.</p>
+              <p class="section-hint">Deterministic 4-regime Decimal simulation (Base Case, Adverse Unlock Overhang, Liquidity Crunch -30%, Severe Reflexive -50%) with cryptographic CalcReceipt.</p>
               <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
                 <label class="mono" style="font-size:11px;color:var(--text-secondary);">Monthly Unlock Overhang ($):</label>
                 <input id="sim-unlock-input" class="search-input mono" style="width:160px;margin:0;" type="number" value="5000000" step="1000000" />
@@ -933,7 +933,7 @@
                 <div class="micro-label"><span>Shadow Playbook Candidates</span></div>
                 <p class="section-hint">Prospective forward-only candidates (zero historical replay — Gate V5.1).</p>
                 <table class="data-table compact">
-                  <thead><tr><th>Trial</th><th>Candidate ID</th><th>Status</th><th>Created UTC</th><th>Pairs</th></tr></thead>
+                  <thead><tr><th>Trial</th><th>Candidate ID</th><th>Status</th><th>Created UTC</th><th>Pairs</th><th>Gate</th></tr></thead>
                   <tbody id="ratchet-table-body"></tbody>
                 </table>
               </div>
@@ -1320,15 +1320,16 @@
         (await fetch('/api/ledger')).json(),
       ]);
       const l = ov.ledger;
+      const b = ov.budget || { estimated_cost_usd: 0, hard_cap_usd: 10 };
       document.getElementById('scoreboard-kpis').innerHTML = `
         <div class="kpi-card"><div class="kpi-label mono">Committed Forecasts</div><div class="kpi-val num">${l.commits}</div><div class="kpi-meta mono">Resolved: ${l.resolved} · Kish N_eff ${l.kish_n_eff}</div></div>
-        <div class="kpi-card"><div class="kpi-label mono">Brier Score</div><div class="kpi-val num">${l.brier_model}</div><div class="kpi-meta mono">Baseline ${l.brier_baseline}</div></div>
-        <div class="kpi-card"><div class="kpi-label mono">Brier Skill (BSS)</div><div class="kpi-val num">${l.bss}</div><div class="kpi-meta mono">Target > +0.08</div></div>
-        <div class="kpi-card"><div class="kpi-label mono">10-Bin ECE</div><div class="kpi-val num">${l.ece}</div><div class="kpi-meta mono">Target < 0.05</div></div>
+        <div class="kpi-card"><div class="kpi-label mono">Brier Score</div><div class="kpi-val num">${l.brier_model}</div><div class="kpi-meta mono">Rel ${l.murphy_reliability || '0'} · Res ${l.murphy_resolution || '0'} · Unc ${l.murphy_uncertainty || '0'}</div></div>
+        <div class="kpi-card"><div class="kpi-label mono">Brier Skill (BSS)</div><div class="kpi-val num">${l.bss}</div><div class="kpi-meta mono">Target > +0.08 · Base ${l.brier_baseline}</div></div>
+        <div class="kpi-card"><div class="kpi-label mono">10-Bin ECE &amp; Budget</div><div class="kpi-val num">${l.ece}</div><div class="kpi-meta mono">Target < 0.05 · LLM $${Number(b.estimated_cost_usd || 0).toFixed(3)}/$${Number(b.hard_cap_usd || 10).toFixed(0)}</div></div>
       `;
       document.getElementById('ratchet-table-body').innerHTML = ov.ratchet.candidates.length
-        ? ov.ratchet.candidates.map(c => `<tr><td class="mono num nowrap">#${c.trial_number}</td><td class="mono nowrap">${esc(c.candidate_id)}</td><td><span class="flag-pill ok">${esc(c.status)}</span></td><td class="mono nowrap">${esc(c.created_at_utc.slice(0,19))}</td><td class="mono num">${c.resolved_pairs}</td></tr>`).join('')
-        : '<tr><td colspan="5" style="color:var(--text-muted);">No shadow playbook candidates registered yet.</td></tr>';
+        ? ov.ratchet.candidates.map(c => `<tr><td class="mono num nowrap">#${c.trial_number}</td><td class="mono nowrap">${esc(c.candidate_id)}</td><td><span class="flag-pill ok">${esc(c.status)}</span></td><td class="mono nowrap">${esc(c.created_at_utc.slice(0,19))}</td><td class="mono num">${c.resolved_pairs}</td><td><button class="btn" style="padding:3px 8px;font-size:11px;" onclick="triggerEvaluateCandidate('${esc(c.candidate_id)}')">Evaluate</button></td></tr>`).join('')
+        : '<tr><td colspan="6" style="color:var(--text-muted);">No shadow playbook candidates registered yet.</td></tr>';
 
       document.getElementById('ledger-table-body').innerHTML = led.commits.slice(0, 15).map(c => {
         const p = (c.falsifiable_predictions || [])[0] || {};
@@ -1393,6 +1394,19 @@
       }
     }
 
+    async function triggerEvaluateCandidate(candidateId) {
+      const box = document.getElementById('scoreboard-action-output');
+      box.style.display = 'block';
+      box.textContent = `Evaluating promotion gates (Kish N_eff, BSS, ECE, DSR) for ${candidateId}...`;
+      try {
+        const res = await (await fetch(`/api/actions/ratchet/evaluate/${encodeURIComponent(candidateId)}`, { method: 'POST' })).json();
+        const reasons = (res.blocking_reasons || []).length ? '\nBlocking:\n- ' + res.blocking_reasons.join('\n- ') : '\nAll statistical gates PASSED (ready for human PR merge).';
+        box.textContent = `Candidate ${res.candidate_id} | Approved=${res.approved_for_human_pr} | N_resolved=${res.n_resolved} | N_trials=${res.n_trials_cumulative} | Kish N_eff=${res.kish_n_eff} | BSS=${res.challenger_bss} | ECE=${res.challenger_ece} | DSR=${res.dsr_probability}${reasons}`;
+      } catch (e) {
+        box.textContent = `Evaluation error: ${e}`;
+      }
+    }
+
     async function triggerWatchSweep() {
       const btn = document.getElementById('btn-watch-sweep');
       btn.disabled = true;
@@ -1400,7 +1414,7 @@
       showToast(`Running $0-LLM Watch Sweep on ${state.selectedSlug}...`, 12000);
       try {
         const res = await (await fetch(`/api/actions/watch-once?slugs=${encodeURIComponent(state.selectedSlug)}`, { method: 'POST' })).json();
-        showToast(`Watch sweep done: seeded=${res.seeded_claims}, events=${res.events_generated}, admitted=${res.admitted}`);
+        showToast(`Watch sweep: seeded=${res.seeded_claims}, events=${res.events_generated}, admitted=${res.admitted}, patches=${res.patches_committed || 0}, alerts=${res.alerts_sent || 0}`);
         await Promise.all([loadOverview(), reloadProtocolDetail(), loadWatchdogStatus()]);
       } finally {
         btn.disabled = false;

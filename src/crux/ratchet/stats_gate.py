@@ -132,6 +132,7 @@ class PromotionDecision:
     challenger_report: CalibrationReport
     dsr_probability: float
     blocking_reasons: list[str]
+    factor_beta_audit: FactorBetaAudit | None = None
 
 
 def evaluate_candidate_promotion(
@@ -143,6 +144,7 @@ def evaluate_candidate_promotion(
     min_bss: Decimal = Decimal("0.08"),
     max_ece: Decimal = Decimal("0.05"),
     min_dsr_prob: float = 0.95,
+    factor_beta_audit: FactorBetaAudit | None = None,
 ) -> PromotionDecision:
     """Enforce Phase 3 statistical promotion gates before allowing a human PR merge."""
     champ_f = [
@@ -181,6 +183,11 @@ def evaluate_candidate_promotion(
         reasons.append(
             f"Multiple-testing DSR probability={dsr} < {min_dsr_prob} (N_trials={n_trials_cumulative})"
         )
+    if factor_beta_audit is not None and not factor_beta_audit.passes_alpha_check:
+        reasons.append(
+            f"Factor-beta / headline-ablation failed (Gate V5.2): beta_share={factor_beta_audit.beta_variance_share}, "
+            f"alpha={factor_beta_audit.alpha_per_period}, ablated_delta_bss={factor_beta_audit.headline_ablation_delta_bss}"
+        )
 
     return PromotionDecision(
         candidate_id=candidate_id,
@@ -191,4 +198,5 @@ def evaluate_candidate_promotion(
         challenger_report=chall_rep,
         dsr_probability=dsr,
         blocking_reasons=reasons,
+        factor_beta_audit=factor_beta_audit,
     )

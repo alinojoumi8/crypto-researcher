@@ -8,6 +8,7 @@ from pathlib import Path
 
 import duckdb
 
+from ..registry import load_registry
 from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 
 
@@ -139,11 +140,12 @@ class ContagionGraph:
         )
 
     def ingest_vault_shared_admins(self, vault_dir: Path = Path("crux-vault")) -> int:
-        """Scan saved vault receipts to automatically link any protocols sharing an EVM proxy admin/impl."""
+        """Scan registry dependencies and saved vault receipts for shared EVM/Solana control planes."""
+        added = self.ingest_registry_dependencies(vault_dir)
         admin_map: dict[str, set[str]] = {}
         proto_root = Path(vault_dir) / "protocols"
         if not proto_root.exists():
-            return 0
+            return added
         for rf in proto_root.glob("*/receipts/E-*.json"):
             try:
                 rcpt = EvidenceReceipt.model_validate_json(rf.read_text(encoding="utf-8"))
@@ -152,12 +154,11 @@ class ContagionGraph:
             if rcpt.status != EvidenceStatus.VERIFIED:
                 continue
             slug = rcpt.canonical_asset.protocol_slug
-            for key in ("eip1967_admin", "eip1967_implementation"):
+            for key in ("eip1967_admin", "eip1967_implementation", "program_upgrade_authority"):
                 addr = rcpt.extracted_metrics.get(key)
                 if addr:
                     admin_map.setdefault(f"{key}:{addr.lower()}", set()).add(slug)
 
-        added = 0
         new_edges: list[ContagionEdge] = []
         for control_node, slugs in admin_map.items():
             if len(slugs) >= 2:
@@ -175,6 +176,31 @@ class ContagionGraph:
         if new_edges:
             self.add_edges(new_edges)
         return added
+
+    def ingest_registry_dependencies(self, vault_dir: Path = Path("crux-vault")) -> int:
+        """Ingest explicit `dependencies` declared in crux-vault/registry.yaml into DuckDB."""
+        reg_path = Path(vault_dir) / "registry.yaml"
+        if not reg_path.exists():
+            return 0
+        try:
+            reg = load_registry(vault_dir)
+        except Exception:
+            return 0
+        new_edges: list[ContagionEdge] = []
+        for slug, entry in reg.items():
+            for dep in entry.dependencies:
+                new_edges.append(
+                    ContagionEdge(
+                        source_node=dep.source_node,
+                        target_protocol=slug,
+                        dependency_type=dep.dependency_type,
+                        exposure_weight=dep.exposure_weight,
+                        evidence_note=dep.evidence_note,
+                    )
+                )
+        if new_edges:
+            self.add_edges(new_edges)
+        return len(new_edges)
 
     def query_blast_radius(
         self,

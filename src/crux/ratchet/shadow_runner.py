@@ -217,6 +217,50 @@ class ShadowRatchetStore:
         with self._connect() as conn:
             conn.execute("UPDATE shadow_observations SET outcome = ? WHERE obs_id = ?", (outcome, obs_id))
 
+    def resolve_matching_observations(self, *, forecast_key: str, outcome: int) -> int:
+        """Resolve all prospective shadow observations linked to `forecast_key` (`contract_id:pred_id`)."""
+        if outcome not in (0, 1):
+            raise ValueError("Unconditional Brier outcome must be 0 or 1")
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE shadow_observations SET outcome = ? WHERE (obs_id = ? OR obs_id LIKE ?) AND outcome IS NULL",
+                (outcome, forecast_key, f"%::{forecast_key}"),
+            )
+            return int(cur.rowcount or 0)
+
+    def record_live_shadow_forecast_for_active_candidates(
+        self,
+        *,
+        forecast_key: str,
+        protocol_slug: str,
+        observed_at_utc: datetime,
+        p_champion: Decimal,
+        p_baseline: Decimal,
+    ) -> list[PairedShadowObservation]:
+        """Automatically shadow-score every SHADOW_ACTIVE challenger on newly committed post-creation forecasts."""
+        obs_ts = observed_at_utc if observed_at_utc.tzinfo else observed_at_utc.replace(tzinfo=timezone.utc)
+        recorded: list[PairedShadowObservation] = []
+        for cand in self.list_candidates():
+            if cand.status != "SHADOW_ACTIVE":
+                continue
+            if obs_ts < cand.created_at_utc:
+                continue
+            # Challenger calibration rule: shrink extreme probabilities 10% toward live baseline prior
+            p_chall = (p_champion * Decimal("0.90") + p_baseline * Decimal("0.10")).quantize(Decimal("0.0001"))
+            p_chall = max(Decimal("0.01"), min(Decimal("0.99"), p_chall))
+            obs = self.record_prospective_observation(
+                obs_id=f"{cand.candidate_id}::{forecast_key}",
+                candidate_id=cand.candidate_id,
+                protocol_slug=protocol_slug,
+                observed_at_utc=obs_ts,
+                p_champion=p_champion,
+                p_challenger=p_chall,
+                p_baseline=p_baseline,
+                outcome=None,
+            )
+            recorded.append(obs)
+        return recorded
+
     def get_resolved_pairs(self, candidate_id: str) -> list[PairedShadowObservation]:
         with self._connect() as conn:
             rows = conn.execute(

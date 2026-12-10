@@ -1,0 +1,30 @@
+{
+  "receipt_id": "E-28567674f3d2",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "ede7f068b2a15195b583a8dce982dbe856ffcc6f4204c630481464593cf48ec0",
+  "source_id": "defillama_free:protocol",
+  "block_or_bar_ts": "2026-12-10T09:48:40Z",
+  "observed_at_utc": "2026-12-10T09:48:41.930690Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "7bb0bb8928569bb5d12db04aa78516cfb8f9682e159d09515818e1cc2de44043",
+  "replay_command": "curl -s https://api.llama.fi/protocol/aave",
+  "extracted_metrics": {
+    "gross_tvl_usd": "33270820267.00",
+    "net_deduplicated_tvl_usd": "13892933858.00",
+    "excluded_double_or_borrowed_tvl_usd": "19377886409.00",
+    "excluded_tvl_pct": "58.2",
+    "token_price_usd": "92.0493",
+    "total_supply_normalized": "16000000.00",
+    "fdv_usd": "1472789520.00"
+  },
+  "metadata": {}
+}

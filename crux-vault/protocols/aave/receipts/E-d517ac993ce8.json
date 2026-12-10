@@ -1,0 +1,29 @@
+{
+  "receipt_id": "E-d517ac993ce8",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "verifier_name": "protocol_economics_audit.py",
+  "script_sha256": "ede7f068b2a15195b583a8dce982dbe856ffcc6f4204c630481464593cf48ec0",
+  "source_id": "defillama_free:summary_fees",
+  "block_or_bar_ts": "2026-12-10T09:50:44Z",
+  "observed_at_utc": "2026-12-10T09:50:45.436544Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "a842f4df61d667a9986a15b9b78bc5d3b85bc7a7b227fd91132784941912cc13",
+  "replay_command": "curl -s https://api.llama.fi/summary/fees/aave?dataType=dailyFees",
+  "extracted_metrics": {
+    "fees_24h_usd": "1003488.00",
+    "fees_30d_usd": "84109066.00",
+    "annualized_fees_usd": "1009308792.00",
+    "revenue_24h_usd": "217772.00",
+    "revenue_30d_usd": "18909968.00",
+    "revenue_to_fees_pct": "22.5"
+  },
+  "metadata": {}
+}

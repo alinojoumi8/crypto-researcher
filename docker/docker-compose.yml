@@ -4,6 +4,8 @@ services:
       context: ..
       dockerfile: docker/sandbox.Dockerfile
     entrypoint: ["uvicorn", "crux.proxy.app:app", "--host", "0.0.0.0", "--port", "8787"]
+    environment:
+      - CRUX_SANDBOX_MODE=0
     env_file:
       - ../.env
     networks:

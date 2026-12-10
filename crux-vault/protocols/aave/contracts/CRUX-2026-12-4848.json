@@ -1,0 +1,86 @@
+{
+  "contract_id": "CRUX-2026-12-4848",
+  "created_at_utc": "2026-12-10T09:50:50.850661Z",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "playbook_git_sha": "forensic-base.md@90cd10a421b5",
+  "research_classification": "STRUCTURAL_RISK_FLAG",
+  "consensus_verified_facts": [
+    "Verified 6/6 deterministic evidence receipts for aave (eip155:1).",
+    "MEDIUM flag in admin_proxy: UPGRADEABLE_PROXY_DETECTED: 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 (eip1967) delegates to impl=0x4295Fe69b3e978Eb511e4558B4407AD871612fCb admin=none (sourcify=match, etherscan_",
+    "MEDIUM flag in economics_tvl: 58.2% of gross TVL ($33270820267.00) sits in excluded borrowed/staking/double-counted buckets ($19377886409.00); net deduplicated TVL is $13892933858.00 [E-4d900fc23b23].",
+    "MEDIUM flag in economics_tvl: LOW_REVENUE_CAPTURE: Only 22.5% of 30d gross fees ($84109066.00) accrued as protocol revenue ($18909968.00) [E-d517ac993ce8]."
+  ],
+  "unresolved_cruxes": [],
+  "falsifiable_predictions": [
+    {
+      "pred_id": "P1",
+      "question": "Will aave preserve invariant 'implementation_unchanged' on 2027-01-09 UTC?",
+      "p_model": "0.88",
+      "p_baseline": "0.80",
+      "baseline_source": "evm_proxy_stability_empirical_prior",
+      "resolve_at_utc": "2027-01-09T09:50:50.850661Z",
+      "unconditional_brier_inclusion": true,
+      "oracle_template": {
+        "template_id": "contract_control_plane_state",
+        "chain_id": "eip155:1",
+        "contract_address": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+        "invariant": "implementation_unchanged",
+        "baseline_value": "0x4295Fe69b3e978Eb511e4558B4407AD871612fCb"
+      }
+    },
+    {
+      "pred_id": "P2",
+      "question": "Will aave maintain 30d protocol revenue-to-fees ratio >= 0.10 on 2027-01-09 UTC?",
+      "p_model": "0.74",
+      "p_baseline": "0.55",
+      "baseline_source": "defillama_revenue_capture_prior_v2",
+      "resolve_at_utc": "2027-01-09T09:50:50.850661Z",
+      "unconditional_brier_inclusion": true,
+      "oracle_template": {
+        "template_id": "protocol_net_revenue_ratio",
+        "defillama_slug": "aave",
+        "window_days": 30,
+        "operator": ">=",
+        "threshold_ratio": "0.10"
+      }
+    }
+  ],
+  "risk_watch_triggers": [
+    {
+      "watch_id": "RW1",
+      "description": "Alert immediately if aave exit slippage for $250K exceeds 300 bps.",
+      "metric": "sell_impact_250k_bps",
+      "operator": ">",
+      "threshold": "300",
+      "exempts_brier_resolution": false
+    },
+    {
+      "watch_id": "RW2",
+      "description": "Alert immediately if aave Safe multisig threshold drops below 3 signers.",
+      "metric": "safe_threshold",
+      "operator": "<",
+      "threshold": "3",
+      "exempts_brier_resolution": false
+    }
+  ],
+  "audit_provenance": {
+    "prompt_sha256": "b79a393b78149647a9805eeeaacc4362d8a9729fd221d42b621f36483fbbbcc9",
+    "models_used": {
+      "synthesis": "deepseek-v4-1-flash-uncensored"
+    },
+    "evidence_receipts": [
+      "E-eb4b9007dab2",
+      "E-4d900fc23b23",
+      "E-d517ac993ce8",
+      "E-65093737ce7a",
+      "E-ee5bafa6aa70",
+      "E-139f8d41b17b"
+    ]
+  }
+}

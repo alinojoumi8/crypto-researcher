@@ -1,0 +1,27 @@
+{
+  "receipt_id": "E-8bc1bac5031e",
+  "canonical_asset": {
+    "protocol_slug": "aave",
+    "chain_id": "eip155:1",
+    "token_address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+    "decimals": 18,
+    "tradoor_deep_link": "https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h"
+  },
+  "verifier_name": "github_governance_audit.py",
+  "script_sha256": "26cd0d704ce865347d72bdafdd858901a0b8f2513ea0bba10871ff82ac181a0e",
+  "source_id": "github_commits:aave-dao/aave-v3-origin",
+  "block_or_bar_ts": "2026-12-10T09:48:57Z",
+  "observed_at_utc": "2026-12-10T09:48:57.456459Z",
+  "freshness_ttl_sec": 3600,
+  "status": "VERIFIED",
+  "failure_reason": null,
+  "raw_payload_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "replay_command": "gh api repos/aave-dao/aave-v3-origin/commits?per_page=100",
+  "extracted_metrics": {
+    "commits_90d_total": "0",
+    "commits_90d_substantive": "0",
+    "unique_core_authors_90d": "0",
+    "commit_noise_pct": "0.0"
+  },
+  "metadata": {}
+}

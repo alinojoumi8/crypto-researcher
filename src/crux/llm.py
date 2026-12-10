@@ -1,4 +1,4 @@
-"""Venice AI / LiteLLM OpenAI-compatible client with Gate V6.1 budget & doom-loop controls."""
+"""Venice AI / LiteLLM OpenAI-compatible client with Gate V6.1 daily USD budget & doom-loop controls."""
 
 from __future__ import annotations
 
@@ -10,6 +10,11 @@ from typing import Any
 import httpx
 
 from .security.doom_loop import DoomLoopBreaker
+from .storage.bitemporal import BiTemporalStore
+
+
+class BudgetExceededError(RuntimeError):
+    """Raised fail-closed before an LLM call when daily USD budget cap is exhausted (Gate V6.1)."""
 
 
 @dataclass(frozen=True)
@@ -18,6 +23,7 @@ class LLMResponse:
     content: str
     prompt_tokens: int
     completion_tokens: int
+    estimated_cost_usd: float = 0.0
 
 
 def load_local_env(env_path: Path | str = Path(".env")) -> None:
@@ -33,6 +39,22 @@ def load_local_env(env_path: Path | str = Path(".env")) -> None:
         os.environ.setdefault(k.strip(), v.strip())
 
 
+def estimate_llm_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    """Conservative per-million token USD estimate supporting Venice DeepSeek/GLM and LiteLLM models."""
+    lower = model.lower()
+    if "glm" in lower:
+        in_rate, out_rate = 0.165, 0.55
+    elif "deepseek" in lower:
+        in_rate, out_rate = 0.33, 1.32
+    elif "claude" in lower or "sonnet" in lower:
+        in_rate, out_rate = 3.00, 15.00
+    elif "gpt-4o" in lower:
+        in_rate, out_rate = 2.50, 10.00
+    else:
+        in_rate, out_rate = 0.50, 1.50
+    return round((prompt_tokens * in_rate + completion_tokens * out_rate) / 1_000_000.0, 6)
+
+
 async def chat_completion(
     *,
     system_prompt: str,
@@ -40,11 +62,26 @@ async def chat_completion(
     model: str | None = None,
     temperature: float = 0.1,
     max_tokens: int = 1200,
-    use_litellm_gateway: bool = False,
+    use_litellm_gateway: bool | None = None,
     breaker: DoomLoopBreaker | None = None,
+    budget_db_path: Path | str | None = None,
 ) -> LLMResponse:
-    """Execute a chat completion via Venice AI (default) or external LiteLLM Gateway."""
+    """Execute a chat completion via Venice AI or external LiteLLM Gateway with hard daily budget cap."""
     load_local_env()
+
+    if use_litellm_gateway is None:
+        use_litellm_gateway = os.getenv("CRUX_USE_LITELLM_GATEWAY", "").strip() == "1"
+
+    daily_cap = float(os.getenv("CRUX_DAILY_BUDGET_USD", "10.0"))
+    db_file = Path(budget_db_path) if budget_db_path is not None else Path(os.getenv("CRUX_BUDGET_DB_PATH", ".crux-runtime/crux.db"))
+    budget_store: BiTemporalStore | None = None
+    if os.getenv("CRUX_DISABLE_BUDGET_LEDGER", "").strip() != "1":
+        budget_store = BiTemporalStore(db_file)
+        status = budget_store.get_daily_budget(default_cap_usd=daily_cap)
+        if status["exceeded"]:
+            raise BudgetExceededError(
+                f"Daily LLM budget cap reached (${status['estimated_cost_usd']:.4f} >= ${status['hard_cap_usd']:.2f} UTC)"
+            )
 
     if use_litellm_gateway:
         base_url = os.getenv("LITELLM_BASE_URL", "http://127.0.0.1:4000").rstrip("/") + "/v1"
@@ -59,7 +96,10 @@ async def chat_completion(
         raise RuntimeError("Missing VENICE_API_KEY (or LITELLM key) in environment / .env")
 
     if breaker is not None:
-        breaker.record_call("llm_chat", {"model": chosen_model, "prompt_len": len(user_prompt), "prompt_head": user_prompt[:120]})
+        breaker.record_call(
+            "llm_chat",
+            {"model": chosen_model, "prompt_len": len(user_prompt), "prompt_head": user_prompt[:120]},
+        )
 
     payload: dict[str, Any] = {
         "model": chosen_model,
@@ -71,7 +111,6 @@ async def chat_completion(
         "max_tokens": max_tokens,
     }
     if "api.venice.ai" in base_url:
-        # Disable Venice's default persona prompt so strict Gate D forensic rules stay deterministic
         payload["venice_parameters"] = {"include_venice_system_prompt": False}
 
     async with httpx.AsyncClient(follow_redirects=False, timeout=90.0) as client:
@@ -85,9 +124,22 @@ async def chat_completion(
 
     choice = data["choices"][0]["message"]["content"] or ""
     usage = data.get("usage", {})
+    p_toks = int(usage.get("prompt_tokens", 0))
+    c_toks = int(usage.get("completion_tokens", 0))
+    used_model = str(data.get("model", chosen_model))
+    est_cost = estimate_llm_cost_usd(used_model, p_toks, c_toks)
+    if budget_store is not None:
+        budget_store.record_llm_spend(
+            prompt_tokens=p_toks,
+            completion_tokens=c_toks,
+            estimated_cost_usd=est_cost,
+            hard_cap_usd=daily_cap,
+        )
+
     return LLMResponse(
-        model=str(data.get("model", chosen_model)),
+        model=used_model,
         content=choice.strip(),
-        prompt_tokens=int(usage.get("prompt_tokens", 0)),
-        completion_tokens=int(usage.get("completion_tokens", 0)),
+        prompt_tokens=p_toks,
+        completion_tokens=c_toks,
+        estimated_cost_usd=est_cost,
     )

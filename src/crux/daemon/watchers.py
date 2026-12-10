@@ -1,23 +1,36 @@
-"""Tier-0 $0-LLM Deterministic Watchers (CRUX-11) — polls protocols and diffs against bi-temporal state."""
+"""Tier-0 $0-LLM Deterministic Watchers & Unified Patch/Notify Sweep Pipeline (CRUX-11, Gate V6.4).
+
+Key Invariants:
+- Stores EVERY polled receipt inside SQLite (`BiTemporalStore`), writing JSON files into Git-tracked
+  `crux-vault/protocols/<slug>/receipts/` ONLY when an event is ADMITTED (eliminating vault sprawl).
+- Fetches live BTC 24h delta once per sweep so Stage 4 macro-beta suppression runs live.
+- Uses rolling historical standard deviation from `bitemporal_claims` history for materiality z-scores.
+- Unifies CLI (`crux watch`) and Dashboard (`WatchdogLoopController`) on `execute_watch_sweep_with_actions`
+  so admitted deltas ALWAYS trigger Gate D2 wiki patching + Telegram/Discord alert delivery.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from ..proxy.clients.markets import fetch_btc_24h_delta_pct
 from ..registry import ProtocolEntry, load_registry
 from ..schemas.claims import BiTemporalClaim
 from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 from ..storage.bitemporal import BiTemporalStore
 from ..verifiers.evm_proxy_admin_audit import run_evm_proxy_admin_audit
 from ..verifiers.exit_liquidity_audit import run_exit_liquidity_audit
+from ..verifiers.github_governance_audit import run_github_governance_audit
 from ..verifiers.protocol_economics_audit import run_protocol_economics_audit
 from ..verifiers.solana_mint_authority_audit import run_solana_mint_authority_audit
 from .filter_pipeline import FilterDecision, MaterialityFilterPipeline, WatchEvent
+from .notifier import deliver_delta_brief
 
 
 @dataclass(frozen=True)
@@ -27,6 +40,17 @@ class WatchCycleOutcome:
     seeded_claims: int
     events_generated: int
     admitted_events: list[tuple[WatchEvent, FilterDecision]]
+
+
+@dataclass(frozen=True)
+class WatchSweepSummary:
+    protocols: int
+    seeded_claims: int
+    events_generated: int
+    admitted: int
+    patches_committed: int
+    alerts_sent: int
+    btc_delta_pct: float | None
 
 
 def _make_event_id(slug: str, claim_key: str, receipt_id: str) -> str:
@@ -50,10 +74,35 @@ def _pct_delta(old_s: str, new_s: str) -> float | None:
         return None
 
 
+def _rolling_sigma_pct(store: BiTemporalStore, slug: str, claim_key: str, *, default_sigma: float) -> float:
+    """Compute empirical rolling standard deviation of % moves from bi-temporal claim history."""
+    hist = store.list_claim_history(slug, claim_key)
+    vals: list[float] = []
+    for h in hist[-12:]:
+        try:
+            vals.append(float(Decimal(h.claim_value)))
+        except (InvalidOperation, ValueError):
+            continue
+    if len(vals) < 4:
+        return default_sigma
+    pct_moves: list[float] = []
+    for i in range(1, len(vals)):
+        if vals[i - 1] != 0:
+            pct_moves.append(((vals[i] - vals[i - 1]) / abs(vals[i - 1])) * 100.0)
+    if len(pct_moves) < 3:
+        return default_sigma
+    mean = sum(pct_moves) / len(pct_moves)
+    var = sum((x - mean) ** 2 for x in pct_moves) / (len(pct_moves) - 1)
+    sigma = math.sqrt(max(var, 0.0))
+    return max(default_sigma, sigma)
+
+
 def _compare_and_build_events(
     entry: ProtocolEntry,
     receipt: EvidenceReceipt,
     store: BiTemporalStore,
+    *,
+    btc_delta_pct: float | None = None,
 ) -> tuple[int, list[WatchEvent]]:
     """Diff a fresh VERIFIED receipt against active bi-temporal claims; seed baseline silently if unseen."""
     if receipt.status != EvidenceStatus.VERIFIED:
@@ -64,30 +113,50 @@ def _compare_and_build_events(
     events: list[WatchEvent] = []
     now = datetime.now(timezone.utc)
 
-    # Tracked high-signal claim keys per verifier
-    watched_keys: list[tuple[str, str, bool]] = []  # (metric_key, domain, is_security_critical)
+    # Tracked high-signal claim keys per verifier: (metric_key, domain, is_security_critical, default_sigma_pct)
+    watched_keys: list[tuple[str, str, bool, float]] = []
     if receipt.verifier_name == "evm_proxy_admin_audit.py":
-        for k in ("eip1967_implementation", "eip1967_admin", "safe_threshold", "source_verified_any"):
+        for k in (
+            "eip1967_implementation",
+            "eip1967_admin",
+            "safe_threshold",
+            "timelock_delay_sec",
+            "is_paused",
+            "safe_pending_txs",
+            "source_verified_any",
+        ):
             if k in receipt.extracted_metrics:
-                watched_keys.append((k, "admin_proxy", True))
+                watched_keys.append((k, "admin_proxy", True, 5.0))
     elif receipt.verifier_name == "solana_mint_authority_audit.py":
-        for k in ("mint_authority_active", "freeze_authority_active", "extension_count"):
+        for k in ("mint_authority_active", "freeze_authority_active", "extension_count", "program_upgrade_authority_active"):
             if k in receipt.extracted_metrics:
-                watched_keys.append((k, "solana_mint", True))
+                watched_keys.append((k, "solana_mint", True, 5.0))
     elif receipt.verifier_name == "protocol_economics_audit.py":
-        for k in ("net_deduplicated_tvl_usd", "fees_24h_usd"):
-            if k in receipt.extracted_metrics:
-                watched_keys.append((k, "economics_tvl", False))
+        if "net_deduplicated_tvl_usd" in receipt.extracted_metrics:
+            watched_keys.append(("net_deduplicated_tvl_usd", "economics_tvl", False, 5.0))
+        if "revenue_30d_usd" in receipt.extracted_metrics:
+            watched_keys.append(("revenue_30d_usd", "economics_tvl", False, 8.0))
+        elif "fees_24h_usd" in receipt.extracted_metrics:
+            watched_keys.append(("fees_24h_usd", "economics_tvl", False, 15.0))
     elif receipt.verifier_name == "exit_liquidity_audit.py":
-        for k in ("sell_impact_250k_bps", "cex_depth_plus_minus_2pct_usd"):
-            if k in receipt.extracted_metrics:
-                watched_keys.append((k, "exit_liquidity", False))
+        if "sell_impact_250k_bps" in receipt.extracted_metrics:
+            watched_keys.append(("sell_impact_250k_bps", "exit_liquidity", False, 15.0))
+        if "cex_depth_plus_minus_2pct_usd" in receipt.extracted_metrics:
+            watched_keys.append(("cex_depth_plus_minus_2pct_usd", "exit_liquidity", False, 12.0))
+        if "hl_funding_8h_bps" in receipt.extracted_metrics:
+            watched_keys.append(("hl_funding_8h_bps", "exit_liquidity", False, 25.0))
+        if "hl_open_interest_usd" in receipt.extracted_metrics:
+            watched_keys.append(("hl_open_interest_usd", "exit_liquidity", False, 10.0))
+    elif receipt.verifier_name == "github_governance_audit.py":
+        if "snapshot_top3_voter_pct" in receipt.extracted_metrics:
+            watched_keys.append(("snapshot_top3_voter_pct", "github_gov", False, 8.0))
+        if "latest_proposal_state" in receipt.extracted_metrics:
+            watched_keys.append(("latest_proposal_state", "github_gov", False, 5.0))
 
-    for metric_key, domain, is_sec in watched_keys:
+    for metric_key, domain, is_sec, default_sigma in watched_keys:
         new_val = receipt.extracted_metrics[metric_key]
         prior = store.get_active_claim(entry.slug, metric_key)
         if prior is None:
-            # First-seen baseline: seed quietly at $0 LLM cost without alert spam
             store.record_claim(
                 BiTemporalClaim(
                     claim_id=_make_claim_id(entry.slug, metric_key, receipt.receipt_id),
@@ -111,8 +180,8 @@ def _compare_and_build_events(
             delta_pct = None
         else:
             delta_pct = _pct_delta(prior.claim_value, new_val)
-            # Conservative z-score approximation: 5% normal 1-poll std dev -> 15% move = z=3.0
-            z_score = abs(delta_pct) / 5.0 if delta_pct is not None else 3.5
+            sigma = _rolling_sigma_pct(store, entry.slug, metric_key, default_sigma=default_sigma)
+            z_score = abs(delta_pct) / sigma if delta_pct is not None else 3.5
             severity = "HIGH" if z_score >= 5.0 else "MEDIUM"
 
         events.append(
@@ -128,6 +197,7 @@ def _compare_and_build_events(
                 is_security_critical=is_sec,
                 trigger_crux_court=is_sec or z_score >= 5.0,
                 receipt=receipt,
+                btc_delta_pct=btc_delta_pct if domain in {"economics_tvl", "exit_liquidity"} else None,
                 asset_delta_pct=delta_pct,
                 observed_at_utc=now,
             )
@@ -142,8 +212,10 @@ async def poll_protocol_once(
     store: BiTemporalStore,
     pipeline: MaterialityFilterPipeline,
     vault_dir: Path = Path("crux-vault"),
+    btc_delta_pct: float | None = None,
+    include_governance: bool = False,
 ) -> WatchCycleOutcome:
-    """Run one deterministic $0-LLM poll cycle for a single protocol."""
+    """Run one deterministic $0-LLM poll cycle for a single protocol (persisting vault JSON ONLY on admitted events)."""
     receipts: list[EvidenceReceipt] = []
     if entry.chain_id.startswith("solana:"):
         r_sol, _ = await run_solana_mint_authority_audit(entry)
@@ -154,19 +226,17 @@ async def poll_protocol_once(
 
     r_econ, _ = await run_protocol_economics_audit(entry)
     receipts.extend(r_econ)
-    r_liq, _ = await run_exit_liquidity_audit(entry)
+    r_liq, _ = await run_exit_liquidity_audit(entry, include_dex_quotes=False)
     receipts.append(r_liq)
 
-    # Persist fresh receipts to vault so Gate D2 can verify any emitted Delta Brief
-    rcpt_dir = vault_dir / "protocols" / entry.slug / "receipts"
-    rcpt_dir.mkdir(parents=True, exist_ok=True)
-    for r in receipts:
-        (rcpt_dir / f"{r.receipt_id}.json").write_text(r.model_dump_json(indent=2), encoding="utf-8")
+    if include_governance:
+        r_gh, _ = await run_github_governance_audit(entry)
+        receipts.extend(r_gh)
 
     seeded_total = 0
     all_events: list[WatchEvent] = []
     for r in receipts:
-        seeded, evs = _compare_and_build_events(entry, r, store)
+        seeded, evs = _compare_and_build_events(entry, r, store, btc_delta_pct=btc_delta_pct)
         seeded_total += seeded
         all_events.extend(evs)
 
@@ -175,6 +245,19 @@ async def poll_protocol_once(
         dec = pipeline.evaluate(ev)
         if dec.admitted:
             admitted.append((ev, dec))
+
+    # Persist receipts to Git-tracked vault ONLY when an event was admitted (prevents 50k+ unchanged file sprawl!)
+    if admitted:
+        rcpt_dir = vault_dir / "protocols" / entry.slug / "receipts"
+        rcpt_dir.mkdir(parents=True, exist_ok=True)
+        written: set[str] = set()
+        for ev, _ in admitted:
+            if ev.receipt.receipt_id not in written:
+                (rcpt_dir / f"{ev.receipt.receipt_id}.json").write_text(
+                    ev.receipt.model_dump_json(indent=2),
+                    encoding="utf-8",
+                )
+                written.add(ev.receipt.receipt_id)
 
     return WatchCycleOutcome(
         protocol_slug=entry.slug,
@@ -192,14 +275,90 @@ async def run_watch_cycle(
     vault_dir: Path = Path("crux-vault"),
     slugs: list[str] | None = None,
     max_concurrency: int = 4,
+    include_governance: bool = False,
 ) -> list[WatchCycleOutcome]:
-    """Execute one bounded-concurrency $0-LLM watch sweep across selected (or all) protocols."""
+    """Execute one bounded-concurrency $0-LLM watch sweep with live BTC macro-beta context."""
+
     reg = load_registry(vault_dir)
     targets = [reg[s] for s in slugs if s in reg] if slugs else list(reg.values())
+    btc_delta = await fetch_btc_24h_delta_pct()
     sem = asyncio.Semaphore(max_concurrency)
 
     async def _guarded(entry: ProtocolEntry) -> WatchCycleOutcome:
         async with sem:
-            return await poll_protocol_once(entry, store=store, pipeline=pipeline, vault_dir=vault_dir)
+            return await poll_protocol_once(
+                entry,
+                store=store,
+                pipeline=pipeline,
+                vault_dir=vault_dir,
+                btc_delta_pct=btc_delta,
+                include_governance=include_governance,
+            )
 
     return list(await asyncio.gather(*(_guarded(e) for e in targets)))
+
+
+async def execute_watch_sweep_with_actions(
+    *,
+    store: BiTemporalStore,
+    pipeline: MaterialityFilterPipeline,
+    vault_dir: Path = Path("crux-vault"),
+    slugs: list[str] | None = None,
+    llm_patch: bool = False,
+    dry_run: bool = False,
+    include_governance: bool = False,
+) -> WatchSweepSummary:
+    """Unified Tier-0 sweep -> Gate D2 Surgical Wiki Patch -> Telegram/Discord Delta Brief delivery."""
+    from ..agents.wiki_patcher import apply_surgical_wiki_patch
+
+    reg = load_registry(vault_dir)
+    btc_delta = await fetch_btc_24h_delta_pct()
+    targets = [reg[s] for s in slugs if s in reg] if slugs else list(reg.values())
+    sem = asyncio.Semaphore(4)
+
+    async def _guarded(entry: ProtocolEntry) -> WatchCycleOutcome:
+        async with sem:
+            return await poll_protocol_once(
+                entry,
+                store=store,
+                pipeline=pipeline,
+                vault_dir=vault_dir,
+                btc_delta_pct=btc_delta,
+                include_governance=include_governance,
+            )
+
+    outcomes = list(await asyncio.gather(*(_guarded(e) for e in targets)))
+    patches_committed = 0
+    alerts_sent = 0
+
+    for o in outcomes:
+        entry = reg[o.protocol_slug]
+        for ev, _dec in o.admitted_events:
+            patch = await apply_surgical_wiki_patch(
+                entry=entry,
+                event=ev,
+                store=store,
+                vault_dir=vault_dir,
+                use_llm=llm_patch,
+            )
+            if patch.committed:
+                patches_committed += 1
+                await deliver_delta_brief(
+                    protocol_slug=entry.slug,
+                    domain=ev.domain,
+                    brief_text=patch.brief_text,
+                    receipt_ids=[ev.receipt.receipt_id],
+                    store=store,
+                    dry_run=dry_run,
+                )
+                alerts_sent += 1
+
+    return WatchSweepSummary(
+        protocols=len(outcomes),
+        seeded_claims=sum(o.seeded_claims for o in outcomes),
+        events_generated=sum(o.events_generated for o in outcomes),
+        admitted=sum(len(o.admitted_events) for o in outcomes),
+        patches_committed=patches_committed,
+        alerts_sent=alerts_sent,
+        btc_delta_pct=btc_delta,
+    )

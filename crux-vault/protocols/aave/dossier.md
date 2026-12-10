@@ -2,63 +2,92 @@
 
 - **Canonical Asset:** `eip155:1` / `0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9`
 - **Category / Tier:** `lending` / `major_evm`
-- **Generated (UTC):** 2026-12-02T23:49:42Z
+- **Generated (UTC):** 2026-12-10T09:50:50Z
 - **Visual Chart Verification (Tradoor Deep-Link):** https://tradoorterminal.com/?market=binance-perp%3AAAVEUSDT&tf=4h
 - **Forensic Synthesis Model:** `deepseek-v4-1-flash-uncensored` (Gate D2 Verified)
 
 ## AI Forensic Synthesis (Gate D2 Verified)
 
 ### Executive Forensic Takeaway
-Aave's core pool at 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 is an EIP-1967 upgradeable proxy delegating to implementation 0x4295Fe69b3e978Eb511e4558B4407AD871612fCb, source-verified on Sourcify and Etherscan v2 at block 26545829 [E-50be2ebe3738]. Gross TVL of $38606559469.00 reduces to $15841206781.00 net after excluding $22765352688.00, a 59.0% exclusion [E-a28353cb1541]. Annualized fees are $524144184.00 [E-f9587ddb096c].
+Aave's PoolInstance is an EIP-1967 upgradeable proxy (impl 0x4295Fe69b3e978Eb511e4558B4407AD871612fCb) with admin=none, Sourcify-matched and Etherscan-verified [E-eb4b9007dab2]. Economics are inflated: 58.2% of gross TVL ($33270820267.00) is excluded borrowed/double-counted, leaving net $13892933858.00 [E-4d900fc23b23]. Revenue capture is thin at 22.5% of 30d fees ($84109066.00 → $18909968.00) [E-d517ac993ce8]. Governance is concentrated: top-3 Snapshot voters hold 97.6% (Nakamoto=1) [E-139f8d41b17b]. Code velocity is dormant: 0 commits in 90d [E-ee5bafa6aa70].
 
 ### Verified Discrepancies & Risk Structure
-- Control plane: upgradeable proxy, admin reported as none, implementation 0x4295Fe69b3e978Eb511e4558B4407AD871612fCb [E-50be2ebe3738].
-- Deduplicated economics: 59.0% of gross TVL sits in borrowed/double-counted buckets [E-a28353cb1541].
-- Exit liquidity: mid $94.5200, ±2% CEX depth $429700.11, 250k sell impact 40.0 bps, 1m impact BOOK_EXHAUSTED, ELR 0.9960 [E-b31f32b339e9].
-- Velocity: 1 commit in 90d, 1 substantive, 1 author, 0.0% noise [E-33a6e796147c]; 0 proposals checked, 0 votes [E-b074253d06dd].
+- FDV_DEPTH_MIRAGE: FDV $1470112841.00 against ±2% CEX depth $326360.49, ratio 4504.6x [E-65093737ce7a]. Sell impact 250k = 91.5 bps; 1m = BOOK_EXHAUSTED [E-65093737ce7a].
+- Upgradeable proxy with admin=none leaves upgrade authority opaque [E-eb4b9007dab2].
+- Governance concentration 97.6% on latest proposal [E-139f8d41b17b].
+- Zero substantive commits 90d [E-ee5bafa6aa70].
 
 ### Key Monitoring Crux
-Watch proxy implementation changes and whether the 59.0% excluded TVL bucket shifts [E-a28353cb1541]; thin 1m exit depth versus $429700.11 ±2% depth [E-b31f32b339e9]; near-zero governance and code throughput [E-33a6e796147c][E-b074253d06dd].
+Whether the admin-less proxy's implementation changes without a visible admin, and whether 97.6% voter concentration persists [E-eb4b9007dab2] [E-139f8d41b17b].
 
 ## Verified Deterministic Receipts
 
-- [E-50be2ebe3738] `evm_proxy_admin_audit.py` (`evm_jsonrpc:ethereum-rpc.publicnode.com+sourcify_v2+etherscan_v2`, pinned `26545829:0x1f06a6ad6c57`):
-  - `block_number`: `26545829` [E-50be2ebe3738]
-  - `is_upgradeable_proxy`: `true` [E-50be2ebe3738]
-  - `proxy_standard`: `eip1967` [E-50be2ebe3738]
-  - `sourcify_verified`: `true` [E-50be2ebe3738]
-  - `etherscan_v2_verified`: `true` [E-50be2ebe3738]
-  - `source_verified_any`: `true` [E-50be2ebe3738]
-  - `live_decimals`: `18` [E-50be2ebe3738]
-  - `eip1967_implementation`: `0x4295Fe69b3e978Eb511e4558B4407AD871612fCb` [E-50be2ebe3738]
-  - `contract_name`: `PoolInstance` [E-50be2ebe3738]
-- [E-a28353cb1541] `protocol_economics_audit.py` (`defillama_free:protocol`, pinned `2026-12-02T23:49:34Z`):
-  - `gross_tvl_usd`: $38606559469.00 [E-a28353cb1541]
-  - `net_deduplicated_tvl_usd`: $15841206781.00 [E-a28353cb1541]
-  - `excluded_double_or_borrowed_tvl_usd`: $22765352688.00 [E-a28353cb1541]
-  - `excluded_tvl_pct`: 59.0% [E-a28353cb1541]
-- [E-f9587ddb096c] `protocol_economics_audit.py` (`defillama_free:summary_fees`, pinned `2026-12-02T23:49:34Z`):
-  - `fees_24h_usd`: $1171595.00 [E-f9587ddb096c]
-  - `fees_30d_usd`: $43678682.00 [E-f9587ddb096c]
-  - `annualized_fees_usd`: $524144184.00 [E-f9587ddb096c]
-- [E-b31f32b339e9] `exit_liquidity_audit.py` (`binance_depth:AAVEUSDT`, pinned `2026-12-02T23:49:34Z`):
-  - `mid_price_usd`: $94.5200 [E-b31f32b339e9]
-  - `cex_depth_plus_minus_2pct_usd`: $429700.11 [E-b31f32b339e9]
-  - `elr_probe_size_usd`: $250000 [E-b31f32b339e9]
-  - `sell_impact_50k_bps`: 10.2 bps [E-b31f32b339e9]
-  - `sell_impact_250k_bps`: 40.0 bps [E-b31f32b339e9]
-  - `sell_impact_1m_bps`: `BOOK_EXHAUSTED` [E-b31f32b339e9]
-  - `executable_liquidity_ratio_250k`: `0.9960` [E-b31f32b339e9]
-- [E-33a6e796147c] `github_governance_audit.py` (`github_commits:aave-dao/aave-v3-origin`, pinned `2026-12-02T23:49:35Z`):
-  - `commits_90d_total`: `1` [E-33a6e796147c]
-  - `commits_90d_substantive`: `1` [E-33a6e796147c]
-  - `unique_core_authors_90d`: `1` [E-33a6e796147c]
-  - `commit_noise_pct`: 0.0% [E-33a6e796147c]
-- [E-b074253d06dd] `github_governance_audit.py` (`snapshot_graphql:aave.eth`, pinned `2026-12-02T23:49:35Z`):
-  - `recent_proposals_checked`: `0` [E-b074253d06dd]
-  - `latest_proposal_votes`: `0` [E-b074253d06dd]
+- [E-eb4b9007dab2] `evm_proxy_admin_audit.py` (`evm_jsonrpc:eth-mainnet.g.alchemy.com+sourcify_v2+etherscan_v2`, pinned `26599012:0x830d94ea9be9`):
+  - `block_number`: `26599012` [E-eb4b9007dab2]
+  - `is_upgradeable_proxy`: `true` [E-eb4b9007dab2]
+  - `proxy_standard`: `eip1967` [E-eb4b9007dab2]
+  - `sourcify_verified`: `true` [E-eb4b9007dab2]
+  - `etherscan_v2_verified`: `true` [E-eb4b9007dab2]
+  - `source_verified_any`: `true` [E-eb4b9007dab2]
+  - `live_decimals`: `18` [E-eb4b9007dab2]
+  - `eip1967_implementation`: `0x4295Fe69b3e978Eb511e4558B4407AD871612fCb` [E-eb4b9007dab2]
+  - `onchain_codehash`: `0xe334f592d8ff872871487568216f48dfbe98822bbf8c9c2ec55242db3a07028e` [E-eb4b9007dab2]
+  - `contract_name`: `PoolInstance` [E-eb4b9007dab2]
+  - `token_mechanics_trait`: `standard_erc20` [E-eb4b9007dab2]
+- [E-4d900fc23b23] `protocol_economics_audit.py` (`defillama_free:protocol`, pinned `2026-12-10T09:50:44Z`):
+  - `gross_tvl_usd`: $33270820267.00 [E-4d900fc23b23]
+  - `net_deduplicated_tvl_usd`: $13892933858.00 [E-4d900fc23b23]
+  - `excluded_double_or_borrowed_tvl_usd`: $19377886409.00 [E-4d900fc23b23]
+  - `excluded_tvl_pct`: 58.2% [E-4d900fc23b23]
+  - `token_price_usd`: $91.9190 [E-4d900fc23b23]
+  - `total_supply_normalized`: `16000000.00` [E-4d900fc23b23]
+  - `fdv_usd`: $1470703306.40 [E-4d900fc23b23]
+- [E-d517ac993ce8] `protocol_economics_audit.py` (`defillama_free:summary_fees`, pinned `2026-12-10T09:50:44Z`):
+  - `fees_24h_usd`: $1003488.00 [E-d517ac993ce8]
+  - `fees_30d_usd`: $84109066.00 [E-d517ac993ce8]
+  - `annualized_fees_usd`: $1009308792.00 [E-d517ac993ce8]
+  - `revenue_24h_usd`: $217772.00 [E-d517ac993ce8]
+  - `revenue_30d_usd`: $18909968.00 [E-d517ac993ce8]
+  - `revenue_to_fees_pct`: 22.5% [E-d517ac993ce8]
+- [E-65093737ce7a] `exit_liquidity_audit.py` (`binance_depth:AAVEUSDT`, pinned `2026-12-10T09:50:45Z`):
+  - `mid_price_usd`: $91.9350 [E-65093737ce7a]
+  - `cex_depth_plus_minus_2pct_usd`: $326360.49 [E-65093737ce7a]
+  - `elr_probe_size_usd`: $250000 [E-65093737ce7a]
+  - `sell_impact_50k_bps`: 9.5 bps [E-65093737ce7a]
+  - `sell_impact_250k_bps`: 91.5 bps [E-65093737ce7a]
+  - `sell_impact_1m_bps`: `BOOK_EXHAUSTED` [E-65093737ce7a]
+  - `executable_liquidity_ratio_250k`: `0.9908` [E-65093737ce7a]
+  - `hl_mark_price_usd`: $91.8910 [E-65093737ce7a]
+  - `hl_open_interest_usd`: $30774253.63 [E-65093737ce7a]
+  - `hl_funding_8h_bps`: 0.76 bps [E-65093737ce7a]
+  - `hl_day_volume_usd`: $13396211.12 [E-65093737ce7a]
+  - `dex_sell_impact_50k_bps`: 8.2 bps [E-65093737ce7a]
+  - `dex_quote_venue`: `kyberswap_ethereum` [E-65093737ce7a]
+  - `dex_sell_impact_250k_bps`: 10.2 bps [E-65093737ce7a]
+  - `dex_top_pool_liquidity_usd`: $4079180.69 [E-65093737ce7a]
+  - `dex_top_pool_vol_24h_usd`: $1813723.12 [E-65093737ce7a]
+  - `fdv_usd`: $1470112841.00 [E-65093737ce7a]
+  - `dex_vol_to_liquidity_ratio`: `0.44` [E-65093737ce7a]
+  - `fdv_to_depth_2pct_ratio`: `4504.6` [E-65093737ce7a]
+- [E-ee5bafa6aa70] `github_governance_audit.py` (`github_commits:aave-dao/aave-v3-origin`, pinned `2026-12-10T09:50:46Z`):
+  - `commits_90d_total`: `0` [E-ee5bafa6aa70]
+  - `commits_90d_substantive`: `0` [E-ee5bafa6aa70]
+  - `unique_core_authors_90d`: `0` [E-ee5bafa6aa70]
+  - `commit_noise_pct`: 0.0% [E-ee5bafa6aa70]
+- [E-139f8d41b17b] `github_governance_audit.py` (`snapshot_graphql:aavedao.eth`, pinned `2026-12-10T09:50:46Z`):
+  - `recent_proposals_checked`: `5` [E-139f8d41b17b]
+  - `latest_proposal_votes`: `51` [E-139f8d41b17b]
+  - `latest_proposal_state`: `active` [E-139f8d41b17b]
+  - `snapshot_top3_voter_pct`: 97.6% [E-139f8d41b17b]
+  - `snapshot_nakamoto_coeff`: `1` [E-139f8d41b17b]
+  - `discourse_host`: `governance.aave.com` [E-139f8d41b17b]
+  - `discourse_recent_topics`: `5` [E-139f8d41b17b]
+  - `discourse_latest_topic_posts`: `6` [E-139f8d41b17b]
 
 ## Surfaced Discrepancies & Risk Flags
 
-- **WARN (MEDIUM)** `admin_proxy`: UPGRADEABLE_PROXY_DETECTED: 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 (eip1967) delegates to impl=0x4295Fe69b3e978Eb511e4558B4407AD871612fCb admin=none (sourcify=match, etherscan_v2=verified, contract=PoolInstance) at block 26545829 [E-50be2ebe3738].
-- **WARN (MEDIUM)** `economics_tvl`: 59.0% of gross TVL ($38606559469.00) sits in excluded borrowed/staking/double-counted buckets ($22765352688.00); net deduplicated TVL is $15841206781.00 [E-a28353cb1541].
+- **WARN (MEDIUM)** `admin_proxy`: UPGRADEABLE_PROXY_DETECTED: 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 (eip1967) delegates to impl=0x4295Fe69b3e978Eb511e4558B4407AD871612fCb admin=none (sourcify=match, etherscan_v2=verified, contract=PoolInstance) at block 26599012 [E-eb4b9007dab2].
+- **WARN (MEDIUM)** `economics_tvl`: 58.2% of gross TVL ($33270820267.00) sits in excluded borrowed/staking/double-counted buckets ($19377886409.00); net deduplicated TVL is $13892933858.00 [E-4d900fc23b23].
+- **WARN (MEDIUM)** `economics_tvl`: LOW_REVENUE_CAPTURE: Only 22.5% of 30d gross fees ($84109066.00) accrued as protocol revenue ($18909968.00) [E-d517ac993ce8].
+- **WARN (MEDIUM)** `exit_liquidity`: FDV_DEPTH_MIRAGE: Paper FDV ($1470112841.00) is 4504.6x executable +-2% CEX depth ($326360.49) [E-65093737ce7a].
+- **WARN (HIGH)** `github_gov`: GOVERNANCE_CONCENTRATION: Top 3 Snapshot voters controlled 97.6% of voting power (Nakamoto coefficient=1) on latest proposal [E-139f8d41b17b].

@@ -43,7 +43,7 @@ class ProtocolNetRevenueOracle(BaseModel):
     defillama_slug: str
     window_days: Literal[7, 30, 90] = 30
     operator: Literal[">=", "<=", ">", "<"]
-    threshold_ratio: str = Field(..., description="Decimal string ratio, e.g. '1.00'")
+    threshold_ratio: str = Field(..., description="Decimal string ratio, e.g. '0.10' or '1.00'")
 
 
 class OnchainSupplyFlowOracle(BaseModel):
@@ -101,6 +101,18 @@ OracleTemplate = Annotated[
 ]
 
 
+class UnresolvedCrux(BaseModel):
+    """Explicit empirical disagreement surfaced by Blind Blue vs. Red FinCom adjudication (00 Section 2.2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    crux_id: str = Field(..., pattern=r"^CRUX-[0-9]{1,3}$")
+    empirical_variable: str = Field(..., min_length=3, max_length=200)
+    bull_mechanism_cited: str = Field(..., min_length=5, max_length=400)
+    bear_mechanism_cited: str = Field(..., min_length=5, max_length=400)
+    valuation_sensitivity_pct: Decimal = Field(default=Decimal("25.0"), ge=Decimal("0"), le=Decimal("100"))
+
+
 class FalsifiablePrediction(BaseModel):
     """Unconditionally scored binary event forecast (resolves strictly to 0 or 1)."""
 
@@ -155,6 +167,7 @@ class CruxForecastContract(BaseModel):
     playbook_git_sha: str
     research_classification: ResearchClassification
     consensus_verified_facts: list[str] = Field(..., min_length=1)
+    unresolved_cruxes: list[UnresolvedCrux] = Field(default_factory=list)
     falsifiable_predictions: list[FalsifiablePrediction] = Field(..., min_length=1)
     risk_watch_triggers: list[RiskWatchTrigger] = Field(default_factory=list)
     audit_provenance: AuditProvenance

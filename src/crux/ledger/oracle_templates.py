@@ -37,11 +37,21 @@ def evaluate_oracle_template(template: OracleTemplate, observed: dict[str, Any])
         return 1 if _compare(excess, template.operator, Decimal(template.excess_return_bps)) else 0
 
     if isinstance(template, ProtocolNetRevenueOracle):
-        num = Decimal(str(observed["fees_usd"]))
-        den = Decimal(str(observed["incentives_or_unlocks_usd"]))
-        if den <= 0:
-            raise ValueError("Denominator incentives_or_unlocks_usd must be > 0")
-        ratio = num / den
+        # Supports either (revenue_usd / fees_usd) protocol capture ratio OR (fees_usd / incentives_or_unlocks_usd)
+        if "incentives_or_unlocks_usd" in observed and observed["incentives_or_unlocks_usd"] is not None:
+            num = Decimal(str(observed["fees_usd"]))
+            den = Decimal(str(observed["incentives_or_unlocks_usd"]))
+            if den <= 0:
+                raise ValueError("Denominator incentives_or_unlocks_usd must be > 0")
+            ratio = num / den
+        elif "revenue_usd" in observed and "fees_usd" in observed:
+            num = Decimal(str(observed["revenue_usd"]))
+            den = Decimal(str(observed["fees_usd"]))
+            if den <= 0:
+                raise ValueError("Denominator fees_usd must be > 0")
+            ratio = num / den
+        else:
+            raise KeyError("Observed dict must contain ('fees_usd', 'incentives_or_unlocks_usd') or ('revenue_usd', 'fees_usd')")
         return 1 if _compare(ratio, template.operator, Decimal(template.threshold_ratio)) else 0
 
     if isinstance(template, OnchainSupplyFlowOracle):

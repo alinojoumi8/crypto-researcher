@@ -1,14 +1,16 @@
 """Append-only SHA-256 hash-chained forecast & resolution ledger (Gate V4.3).
 
 Every record chains `prev_hash` -> `entry_hash`. Modifying, deleting, or reordering any committed
-prediction breaks `verify_chain()` immediately. In Linux/Docker production, run under dedicated
-OS user `crux-ledger`; on Windows local dev, isolate under a dedicated ledger directory + Git mirror.
+prediction breaks `verify_chain()` immediately. Supports optional mirrored export (`CRUX_LEDGER_MIRROR_DIR`)
+so an independent read-only copy + SHA-256 digest can be verified outside the agent workspace.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,9 +25,11 @@ class LedgerTamperError(RuntimeError):
 
 
 class HashChainLedger:
-    def __init__(self, ledger_path: Path | str) -> None:
+    def __init__(self, ledger_path: Path | str, *, mirror_dir: Path | str | None = None) -> None:
         self.path = Path(ledger_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        env_mirror = os.getenv("CRUX_LEDGER_MIRROR_DIR", "").strip()
+        self.mirror_dir: Path | None = Path(mirror_dir) if mirror_dir else (Path(env_mirror) if env_mirror else None)
 
     def _read_entries(self) -> list[dict[str, Any]]:
         if not self.path.exists():
@@ -67,6 +71,18 @@ class HashChainLedger:
             expected_prev = recomputed
         return len(entries)
 
+    def _sync_mirror(self) -> None:
+        """Atomically mirror ledger.jsonl + SHA-256 digest when CRUX_LEDGER_MIRROR_DIR is configured."""
+        if self.mirror_dir is None or not self.path.exists():
+            return
+        self.mirror_dir.mkdir(parents=True, exist_ok=True)
+        dest = self.mirror_dir / self.path.name
+        tmp = dest.with_suffix(".jsonl.tmp")
+        shutil.copyfile(self.path, tmp)
+        tmp.replace(dest)
+        digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+        (self.mirror_dir / f"{self.path.stem}.sha256").write_text(f"{digest}  {dest.name}\n", encoding="utf-8")
+
     def _append(self, record_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         entries = self._read_entries()
         prev_hash = entries[-1]["entry_hash"] if entries else GENESIS_HASH
@@ -84,6 +100,7 @@ class HashChainLedger:
         }
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, sort_keys=True) + "\n")
+        self._sync_mirror()
         return record
 
     def commit_contract(self, contract: CruxForecastContract) -> dict[str, Any]:

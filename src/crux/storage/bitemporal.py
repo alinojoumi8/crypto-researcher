@@ -92,6 +92,15 @@ class BiTemporalStore:
                     emitted_at_utc TEXT NOT NULL,
                     false_positive INTEGER NOT NULL DEFAULT 0
                 );
+
+                CREATE TABLE IF NOT EXISTS budget_ledger (
+                    day_utc TEXT PRIMARY KEY,
+                    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                    completion_tokens INTEGER NOT NULL DEFAULT 0,
+                    estimated_cost_usd REAL NOT NULL DEFAULT 0.0,
+                    calls_count INTEGER NOT NULL DEFAULT 0,
+                    hard_cap_usd REAL NOT NULL DEFAULT 10.0
+                );
                 """
             )
 
@@ -333,6 +342,62 @@ class BiTemporalStore:
             )
         feed.sort(key=lambda item: str(item["timestamp_utc"]), reverse=True)
         return feed[:limit]
+
+    def get_daily_budget(self, *, day_utc: str | None = None, default_cap_usd: float = 10.0) -> dict[str, object]:
+        """Return today's LLM token/USD spend and hard cap from budget_ledger (Gate V6.1)."""
+        day = day_utc or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM budget_ledger WHERE day_utc = ?", (day,)).fetchone()
+        if row is None:
+            return {
+                "day_utc": day,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "estimated_cost_usd": 0.0,
+                "calls_count": 0,
+                "hard_cap_usd": round(float(default_cap_usd), 4),
+                "remaining_usd": round(float(default_cap_usd), 4),
+                "exceeded": False,
+            }
+        spent = float(row["estimated_cost_usd"])
+        cap = float(row["hard_cap_usd"])
+        return {
+            "day_utc": row["day_utc"],
+            "prompt_tokens": int(row["prompt_tokens"]),
+            "completion_tokens": int(row["completion_tokens"]),
+            "estimated_cost_usd": round(spent, 6),
+            "calls_count": int(row["calls_count"]),
+            "hard_cap_usd": round(cap, 4),
+            "remaining_usd": round(max(0.0, cap - spent), 6),
+            "exceeded": spent >= cap,
+        }
+
+    def record_llm_spend(
+        self,
+        *,
+        prompt_tokens: int,
+        completion_tokens: int,
+        estimated_cost_usd: float,
+        hard_cap_usd: float = 10.0,
+        day_utc: str | None = None,
+    ) -> dict[str, object]:
+        """Atomically increment daily LLM spend in budget_ledger (Gate V6.1)."""
+        day = day_utc or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO budget_ledger (day_utc, prompt_tokens, completion_tokens, estimated_cost_usd, calls_count, hard_cap_usd)
+                VALUES (?, ?, ?, ?, 1, ?)
+                ON CONFLICT(day_utc) DO UPDATE SET
+                    prompt_tokens = prompt_tokens + excluded.prompt_tokens,
+                    completion_tokens = completion_tokens + excluded.completion_tokens,
+                    estimated_cost_usd = estimated_cost_usd + excluded.estimated_cost_usd,
+                    calls_count = calls_count + 1,
+                    hard_cap_usd = excluded.hard_cap_usd
+                """,
+                (day, int(prompt_tokens), int(completion_tokens), float(estimated_cost_usd), float(hard_cap_usd)),
+            )
+        return self.get_daily_budget(day_utc=day, default_cap_usd=hard_cap_usd)
 
     @staticmethod
     def _row_to_claim(row: sqlite3.Row) -> BiTemporalClaim:

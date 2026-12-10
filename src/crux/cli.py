@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from datetime import datetime, timedelta, timezone
+import json
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,15 +15,16 @@ from rich.table import Table
 
 from .agents.crux_court import run_crux_court
 from .agents.forensic_auditor import synthesize_forensic_analysis
-from .agents.wiki_patcher import apply_surgical_wiki_patch
 from .daemon.filter_pipeline import MaterialityFilterPipeline
-from .daemon.notifier import deliver_delta_brief
-from .daemon.watchers import run_watch_cycle
+from .daemon.watchers import execute_watch_sweep_with_actions
 from .gates.citation_linter import lint_markdown_output
+from .ledger.forecast_builder import build_forecast_contract
 from .ledger.resolver import resolve_open_predictions
 from .ledger.scoring import ResolvedForecast, compute_calibration_report
 from .ledger.store import HashChainLedger
 from .llm import load_local_env
+from .proxy.clients.narrative import collect_quarantined_narratives
+from .proxy.clients.tradoor_sidecar import TradoorBoundaryError, fetch_tradoor_sidecar_snapshot
 from .ratchet.baselines import (
     fetch_deribit_implied_prob,
     fetch_kalshi_baseline,
@@ -31,19 +33,19 @@ from .ratchet.baselines import (
 from .ratchet.contagion_graph import ContagionGraph
 from .ratchet.shadow_runner import ShadowRatchetStore, draft_meta_postmortem_pr
 from .ratchet.simulator import run_mechanism_stress_simulation
+from .ratchet.stats_gate import evaluate_candidate_promotion
 from .registry import ProtocolEntry, load_registry
 from .schemas.discrepancy import DiscrepancyRecord
-from .schemas.forecast import (
-    AuditProvenance,
-    ContractControlPlaneOracle,
-    CruxForecastContract,
-    FalsifiablePrediction,
-    ProtocolNetRevenueOracle,
-    ResearchClassification,
-)
 from .schemas.identity import build_tradoor_deep_link
 from .schemas.receipts import EvidenceReceipt, EvidenceStatus
+from .security.mcp_pin import (
+    MCPPinError,
+    inspect_mcp_lock_status,
+    pin_mcp_server,
+    probe_streamable_http_mcp_tools,
+)
 from .security.prior_masker import mask_user_query
+from .security.quarantine import QuarantinedNarrative
 from .storage.bitemporal import BiTemporalStore
 from .verifiers.evm_proxy_admin_audit import run_evm_proxy_admin_audit
 from .verifiers.exit_liquidity_audit import run_exit_liquidity_audit
@@ -165,6 +167,23 @@ async def _run_audit_async(
         (rcpt_dir / f"{r.receipt_id}.json").write_text(r.model_dump_json(indent=2), encoding="utf-8")
         receipt_map[r.receipt_id] = r
 
+    # Persist structured discrepancies.jsonl for downstream Court, Dashboard, and audit replay
+    disc_lines = [d.model_dump_json() for d in discrepancies]
+    (proto_dir / "discrepancies.jsonl").write_text(
+        "\n".join(disc_lines) + ("\n" if disc_lines else ""),
+        encoding="utf-8",
+    )
+
+    # Collect & quarantine Q1 external narrative snippets (NEVER passed to deterministic verifiers)
+    narratives: list[QuarantinedNarrative] = []
+    if enable_llm:
+        narratives = await collect_quarantined_narratives(entry)
+        if narratives:
+            (proto_dir / "narratives.json").write_text(
+                json.dumps([n.model_dump(mode="json") for n in narratives], indent=2),
+                encoding="utf-8",
+            )
+
     llm_md: str | None = None
     used_model: str | None = None
     if enable_llm:
@@ -173,6 +192,7 @@ async def _run_audit_async(
             masked=masked,
             receipts=receipts,
             discrepancies=discrepancies,
+            narratives=narratives,
             model=llm_model,
         )
         llm_md = synth.markdown
@@ -194,64 +214,35 @@ async def _run_audit_async(
     if commit_forecast and receipts:
         ledger = HashChainLedger(ledger_path)
         now = datetime.now(timezone.utc)
-        verified_ids = [r.receipt_id for r in receipts if r.status == EvidenceStatus.VERIFIED] or [receipts[0].receipt_id]
-        impl_baseline = next(
-            (r.extracted_metrics.get("eip1967_implementation") for r in receipts if "eip1967_implementation" in r.extracted_metrics),
-            None,
+        contract = build_forecast_contract(
+            entry=entry,
+            receipts=receipts,
+            discrepancies=discrepancies,
+            prompt_sha256=hashlib.sha256(masked.neutral_research_question.encode()).hexdigest(),
+            models_used={"synthesis": used_model or "deterministic-only"},
+            playbook_path=vault_dir / "playbooks" / "forensic-base.md",
+            now=now,
         )
-        target_chain = entry.proxy_contracts[0].chain_id if entry.proxy_contracts else entry.chain_id
-        target_contract = entry.proxy_contracts[0].address if entry.proxy_contracts else entry.token_address
-        inv = "solana_mint_authority_revoked" if entry.chain_id.startswith("solana:") else "implementation_unchanged"
-        predictions: list[FalsifiablePrediction] = [
-            FalsifiablePrediction(
-                pred_id="P1",
-                question=f"Will {entry.slug} preserve invariant '{inv}' on {(now + timedelta(days=30)).strftime('%Y-%m-%d')} UTC?",
-                p_model=Decimal("0.85") if not (entry.slug == "pyusd-solana") else Decimal("0.10"),
-                p_baseline=Decimal("0.80"),
-                baseline_source="control_plane_base_rate_v1",
-                resolve_at_utc=now + timedelta(days=30),
-                oracle_template=ContractControlPlaneOracle(
-                    chain_id=target_chain,
-                    contract_address=target_contract,
-                    invariant=inv,
-                    baseline_value=impl_baseline,
-                ),
-            )
-        ]
-        fee_r = next((r for r in receipts if r.source_id == "defillama_free:summary_fees" and r.status == EvidenceStatus.VERIFIED), None)
-        if fee_r is not None and entry.defillama_slug:
-            f30 = Decimal(fee_r.extracted_metrics.get("fees_30d_usd", "0"))
-            if f30 > Decimal("100000"):
-                predictions.append(
-                    FalsifiablePrediction(
-                        pred_id="P2",
-                        question=f"Will {entry.slug} sustain positive 30d fee ratio >= 1.00 on {(now + timedelta(days=30)).strftime('%Y-%m-%d')} UTC?",
-                        p_model=Decimal("0.72"),
-                        p_baseline=Decimal("0.55"),
-                        baseline_source="defillama_fee_persistence_v1",
-                        resolve_at_utc=now + timedelta(days=30),
-                        oracle_template=ProtocolNetRevenueOracle(
-                            defillama_slug=entry.defillama_slug,
-                            window_days=30,
-                            operator=">=",
-                            threshold_ratio="1.00",
-                        ),
-                    )
-                )
-        contract = CruxForecastContract(
-            contract_id=f"CRUX-{now.strftime('%Y-%m')}-{abs(hash(entry.slug + now.isoformat())) % 9000 + 1000}",
-            canonical_asset=entry.to_canonical_asset(),
-            playbook_git_sha="crux-vault/playbooks/forensic-base.md@v1.0",
-            research_classification=ResearchClassification.EMPIRICAL_DISCREPANCY_MONITORING,
-            consensus_verified_facts=[f"Completed deterministic audit with {len(verified_ids)} verified receipts."],
-            falsifiable_predictions=predictions,
-            audit_provenance=AuditProvenance(
-                prompt_sha256=hashlib.sha256(masked.neutral_research_question.encode()).hexdigest(),
-                models_used={"synthesis": used_model or "deterministic-only"},
-                evidence_receipts=verified_ids,
-            ),
+        contracts_dir = proto_dir / "contracts"
+        contracts_dir.mkdir(parents=True, exist_ok=True)
+        (contracts_dir / f"{contract.contract_id}.json").write_text(
+            contract.model_dump_json(indent=2),
+            encoding="utf-8",
         )
         ledger.commit_contract(contract)
+        # Automatically register paired forward-only shadow observations for active challenger playbooks
+        try:
+            shadow_store = ShadowRatchetStore()
+            for pred in contract.falsifiable_predictions:
+                shadow_store.record_live_shadow_forecast_for_active_candidates(
+                    forecast_key=f"{contract.contract_id}:{pred.pred_id}",
+                    protocol_slug=entry.slug,
+                    observed_at_utc=now,
+                    p_champion=pred.p_model,
+                    p_baseline=pred.p_baseline,
+                )
+        except Exception:
+            pass
 
     return dossier_path, receipts, discrepancies, used_model
 
@@ -355,7 +346,8 @@ def score_ledger(ledger_path: Path = typer.Option(Path(".crux-runtime/ledger/led
     rep = compute_calibration_report(resolved)
     console.print(
         f"Commits={len(commits)} | Resolved={rep.n_total} (Kish N_eff={rep.kish_n_eff}) | "
-        f"Brier={rep.brier_model} (Baseline={rep.brier_baseline}) | BSS={rep.brier_skill_score} | ECE={rep.ece_10bin}"
+        f"Brier={rep.brier_model} (Baseline={rep.brier_baseline}) | BSS={rep.brier_skill_score} | ECE={rep.ece_10bin} | "
+        f"Murphy(Rel={rep.murphy_reliability}, Res={rep.murphy_resolution}, Unc={rep.murphy_uncertainty})"
     )
 
 
@@ -494,17 +486,36 @@ def run_court_command(
         rcpt_dir.mkdir(parents=True, exist_ok=True)
         for r in receipts:
             (rcpt_dir / f"{r.receipt_id}.json").write_text(r.model_dump_json(indent=2), encoding="utf-8")
+        disc_lines = [d.model_dump_json() for d in discs]
+        (proto_dir / "discrepancies.jsonl").write_text(
+            "\n".join(disc_lines) + ("\n" if disc_lines else ""),
+            encoding="utf-8",
+        )
+        narratives = await collect_quarantined_narratives(entry)
+        if narratives:
+            (proto_dir / "narratives.json").write_text(
+                json.dumps([n.model_dump(mode="json") for n in narratives], indent=2),
+                encoding="utf-8",
+            )
 
         court_res = await run_crux_court(
             entry=entry,
             masked=masked,
             receipts=receipts,
             discrepancies=discs,
+            narratives=narratives,
             bench_model=bench_model,
             judge_model=judge_model,
         )
         verdict_path = proto_dir / "court_verdict.md"
         verdict_path.write_text(court_res.full_report_markdown, encoding="utf-8")
+        if court_res.forecast_contract is not None:
+            cdir = proto_dir / "contracts"
+            cdir.mkdir(parents=True, exist_ok=True)
+            (cdir / f"{court_res.forecast_contract.contract_id}.json").write_text(
+                court_res.forecast_contract.model_dump_json(indent=2),
+                encoding="utf-8",
+            )
         return verdict_path, court_res
 
     verdict_path, court_res = asyncio.run(_exec())
@@ -528,40 +539,24 @@ def watch_command(
 ) -> None:
     """Run Tier-0 $0-LLM Watchlist Watchdog -> Filter Pipeline -> Gate D2 Wiki Patcher -> Delta Notifier."""
     load_local_env()
-    reg = load_registry(vault_dir)
     store = BiTemporalStore(db_path)
     pipeline = MaterialityFilterPipeline(store)
     slug_list = [s.strip() for s in slugs.split(",") if s.strip()] if slugs else None
 
     async def _one_sweep() -> None:
-        outcomes = await run_watch_cycle(store=store, pipeline=pipeline, vault_dir=vault_dir, slugs=slug_list)
-        total_seeded = sum(o.seeded_claims for o in outcomes)
-        total_events = sum(o.events_generated for o in outcomes)
-        total_admitted = sum(len(o.admitted_events) for o in outcomes)
-        alerts_sent = 0
-        for o in outcomes:
-            entry = reg[o.protocol_slug]
-            for ev, _dec in o.admitted_events:
-                patch = await apply_surgical_wiki_patch(
-                    entry=entry,
-                    event=ev,
-                    store=store,
-                    vault_dir=vault_dir,
-                    use_llm=llm_patch,
-                )
-                if patch.committed:
-                    await deliver_delta_brief(
-                        protocol_slug=entry.slug,
-                        domain=ev.domain,
-                        brief_text=patch.brief_text,
-                        receipt_ids=[ev.receipt.receipt_id],
-                        store=store,
-                        dry_run=dry_run,
-                    )
-                    alerts_sent += 1
+        summary = await execute_watch_sweep_with_actions(
+            store=store,
+            pipeline=pipeline,
+            vault_dir=vault_dir,
+            slugs=slug_list,
+            llm_patch=llm_patch,
+            dry_run=dry_run,
+        )
         console.print(
-            f"Watch sweep complete: protocols={len(outcomes)} | seeded_baselines={total_seeded} | "
-            f"raw_events={total_events} | admitted={total_admitted} | delta_briefs_emitted={alerts_sent}"
+            f"Watch sweep complete: protocols={summary.protocols} | seeded_baselines={summary.seeded_claims} | "
+            f"raw_events={summary.events_generated} | admitted={summary.admitted} | "
+            f"patches={summary.patches_committed} | delta_briefs_emitted={summary.alerts_sent} | "
+            f"btc_24h={summary.btc_delta_pct}%"
         )
 
     async def _loop() -> None:
@@ -737,6 +732,90 @@ def ratchet_propose_command(
     store = ShadowRatchetStore(db_path)
     cand, path = draft_meta_postmortem_pr(resolved_forecasts=resolved, store=store)
     console.print(f"[green]Drafted prospective shadow candidate #{cand.trial_number}:[/green] {cand.candidate_id} -> {path}")
+
+
+@app.command("ratchet-evaluate")
+def ratchet_evaluate_command(
+    candidate_id: str | None = typer.Argument(None, help="Candidate ID (defaults to latest candidate)"),
+    db_path: Path = typer.Option(Path(".crux-runtime/shadow_ratchet.db"), help="Shadow ratchet SQLite DB"),
+) -> None:
+    """Evaluate a prospective shadow playbook candidate against Kish N_eff, BSS, ECE & DSR promotion gates."""
+    store = ShadowRatchetStore(db_path)
+    cands = store.list_candidates()
+    if not cands:
+        console.print("[yellow]No shadow candidates registered yet. Run `crux ratchet-propose` first.[/yellow]")
+        raise typer.Exit(code=0)
+    target = next((c for c in cands if c.candidate_id == candidate_id), cands[-1]) if candidate_id else cands[-1]
+    pairs = store.get_resolved_pairs(target.candidate_id)
+    dec = evaluate_candidate_promotion(
+        candidate_id=target.candidate_id,
+        pairs=pairs,
+        n_trials_cumulative=store.get_cumulative_n_trials(),
+    )
+    status_lbl = "[green]APPROVED_FOR_HUMAN_PR[/green]" if dec.approved_for_human_pr else "[yellow]BLOCKED[/yellow]"
+    console.print(
+        f"Candidate {dec.candidate_id} ({status_lbl}) | resolved={dec.n_resolved} | N_trials={dec.n_trials_cumulative} | "
+        f"Kish N_eff={dec.challenger_report.kish_n_eff} | BSS={dec.challenger_report.brier_skill_score} | "
+        f"ECE={dec.challenger_report.ece_10bin} | DSR={dec.dsr_probability}"
+    )
+    for reason in dec.blocking_reasons:
+        console.print(f"  - [red]BLOCK:[/red] {reason}")
+
+
+@app.command("mcp-lock")
+def mcp_lock_command(
+    pin: str | None = typer.Option(None, "--pin", help="Probe, statically scan, and SHA-256 pin an MCP server by name"),
+    lock_path: Path = typer.Option(Path("mcp-lock.json"), help="Path to mcp-lock.json"),
+) -> None:
+    """Inspect or live-pin external MCP servers with static injection scanning (Gate V3.4)."""
+    if pin:
+        lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+        srv = (lock_data.get("servers") or {}).get(pin)
+        if not srv:
+            console.print(f"[red]Unknown MCP server {pin!r} in {lock_path}.[/red]")
+            raise typer.Exit(code=1)
+        endpoint = srv.get("endpoint")
+        if not endpoint:
+            console.print(f"[yellow]MCP server {pin!r} uses transport={srv.get('transport')}; stdio pinning requires local server invocation.[/yellow]")
+            raise typer.Exit(code=1)
+        try:
+            tools = asyncio.run(probe_streamable_http_mcp_tools(endpoint))
+            sha = pin_mcp_server(server_name=pin, observed_tools=tools, lock_path=lock_path)
+            console.print(f"[green]Pinned {pin}[/green] | tools={len(tools)} | sha256={sha}")
+        except (MCPPinError, Exception) as exc:
+            console.print(f"[red]MCP lock failed (fail-closed):[/red] {exc}")
+            raise typer.Exit(code=1)
+        return
+
+    st = inspect_mcp_lock_status(lock_path)
+    table = Table(title=f"MCP Supply-Chain Lock Status (all_pinned={st['all_pinned']})")
+    table.add_column("Server", style="cyan")
+    table.add_column("Transport")
+    table.add_column("Lane")
+    table.add_column("Pinned")
+    table.add_column("Scan Status")
+    for s in st["servers"]:
+        table.add_row(s["name"], s["transport"], s["lane"], str(s["pinned"]), str(s["mcp_scan_status"]))
+    console.print(table)
+
+
+@app.command("tradoor")
+def tradoor_command(
+    route: str = typer.Argument("/api/catalog", help="Read-only Tradoor route (e.g. /api/catalog, /api/open-interest, /api/flow)"),
+    slug: str = typer.Option("hyperliquid", "--slug", help="Protocol slug for canonical receipt binding"),
+    vault_dir: Path = typer.Option(Path("crux-vault"), help="Path to crux-vault"),
+) -> None:
+    """Query optional unmodified read-only Tradoor sidecar container (`TRADOOR_SIDECAR_URL`, Gate A6)."""
+    reg = load_registry(vault_dir)
+    if slug not in reg:
+        console.print(f"[red]Unknown protocol slug {slug!r}.[/red]")
+        raise typer.Exit(code=1)
+    try:
+        rcpt = asyncio.run(fetch_tradoor_sidecar_snapshot(entry=reg[slug], route=route))
+    except TradoorBoundaryError as exc:
+        console.print(f"[red]Tradoor boundary blocked:[/red] {exc}")
+        raise typer.Exit(code=1)
+    console.print(rcpt.model_dump_json(indent=2))
 
 
 @app.command("dashboard")
