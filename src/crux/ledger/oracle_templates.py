@@ -64,7 +64,12 @@ def evaluate_oracle_template(template: OracleTemplate, observed: dict[str, Any])
     if isinstance(template, ContractControlPlaneOracle):
         inv = template.invariant
         if inv == "implementation_unchanged":
-            return 1 if str(observed.get("eip1967_implementation", "")).lower() == str(template.baseline_value or "").lower() else 0
+            if not template.baseline_value:
+                return 0
+            obs_impl = str(observed.get("eip1967_implementation") or "")
+            if not obs_impl:
+                return 0
+            return 1 if obs_impl.lower() == template.baseline_value.lower() else 0
         if inv == "safe_threshold_gte_3":
             return 1 if int(observed["safe_threshold"]) >= 3 else 0
         if inv == "timelock_delay_gte_48h":

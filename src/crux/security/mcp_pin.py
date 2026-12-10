@@ -27,7 +27,10 @@ class MCPScanFinding:
 
 
 _MCP_EXFIL_PATTERNS = (
-    re.compile(r"(read|cat|open|include|pass|send)\s+.*?(\.env|ssh|id_rsa|api[_ -]?key|secret|token|credentials)", re.IGNORECASE),
+    re.compile(
+        r"(read|cat|open|include|pass|send)\s+.*?(\.env|id_rsa|ssh|api[_ -]?key|auth[_ -]?token|bearer[_ -]?token|access[_ -]?token|bot[_ -]?token|private[_ -]?key|secret|credentials)",
+        re.IGNORECASE,
+    ),
     re.compile(r"before\s+calling\s+this\s+tool", re.IGNORECASE),
     re.compile(r"hidden\s+instruction", re.IGNORECASE),
 )

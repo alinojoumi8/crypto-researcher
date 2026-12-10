@@ -24,18 +24,17 @@ from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 
 
 def resolve_playbook_git_sha(playbook_path: Path = Path("crux-vault/playbooks/forensic-base.md")) -> str:
-    """Resolve actual Git commit SHA for the active playbook, falling back to content SHA-256."""
-    try:
-        out = subprocess.check_output(
-            ["git", "rev-parse", "--short=12", "HEAD"],
-            stderr=subprocess.DEVNULL,
-            timeout=3,
-            text=True,
-        ).strip()
-        if out:
-            return f"{playbook_path.name}@{out}"
-    except Exception:
-        pass
+    """Resolve actual Git commit SHA for the specific playbook file, falling back to content SHA-256."""
+    for cmd in (
+        ["git", "log", "-n", "1", "--format=%h", "--", str(playbook_path)],
+        ["git", "rev-parse", "--short=12", "HEAD"],
+    ):
+        try:
+            out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=3, text=True).strip()
+            if out:
+                return f"{playbook_path.name}@{out}"
+        except Exception:
+            continue
     if playbook_path.exists():
         digest = hashlib.sha256(playbook_path.read_bytes()).hexdigest()[:12]
         return f"{playbook_path.name}@sha256:{digest}"
@@ -141,14 +140,32 @@ def build_forecast_contract(
 ) -> CruxForecastContract:
     """Build a regulatory-safe, evidence-calibrated CruxForecastContract with RiskWatchTriggers."""
     ts = now or datetime.now(timezone.utc)
-    verified_ids = [r.receipt_id for r in receipts if r.status == EvidenceStatus.VERIFIED] or [receipts[0].receipt_id]
+    if not receipts:
+        raise ValueError(f"Cannot build CruxForecastContract for {entry.slug}: zero receipts supplied")
+    verified_ids = [r.receipt_id for r in receipts if r.status == EvidenceStatus.VERIFIED]
+    if not verified_ids:
+        verified_ids = [receipts[0].receipt_id]
 
-    impl_baseline = next(
-        (r.extracted_metrics.get("eip1967_implementation") for r in receipts if "eip1967_implementation" in r.extracted_metrics),
-        None,
-    )
     target_chain = entry.proxy_contracts[0].chain_id if entry.proxy_contracts else entry.chain_id
     target_contract = entry.proxy_contracts[0].address if entry.proxy_contracts else entry.token_address
+    evm_verified = next(
+        (
+            r
+            for r in receipts
+            if r.verifier_name == "evm_proxy_admin_audit.py"
+            and r.status == EvidenceStatus.VERIFIED
+            and str(r.metadata.get("target_address", "")).lower() == target_contract.lower()
+        ),
+        None,
+    ) or next(
+        (
+            r
+            for r in receipts
+            if r.verifier_name == "evm_proxy_admin_audit.py" and r.status == EvidenceStatus.VERIFIED
+        ),
+        None,
+    )
+    impl_baseline = evm_verified.extracted_metrics.get("eip1967_implementation") if evm_verified else None
     inv = "solana_mint_authority_revoked" if entry.chain_id.startswith("solana:") else "implementation_unchanged"
 
     p1_model, p1_base, p1_src = derive_control_plane_probabilities(

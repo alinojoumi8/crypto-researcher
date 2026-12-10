@@ -123,18 +123,27 @@ async def chat_completion(
         data = resp.json()
 
     choice = data["choices"][0]["message"]["content"] or ""
-    usage = data.get("usage", {})
-    p_toks = int(usage.get("prompt_tokens", 0))
-    c_toks = int(usage.get("completion_tokens", 0))
+    usage = data.get("usage") or {}
+    p_toks = int(usage.get("prompt_tokens") or 0)
+    c_toks = int(usage.get("completion_tokens") or 0)
+    # Conservative fallback token estimate when provider omits `usage` so budget caps cannot be bypassed
+    if p_toks == 0 and (system_prompt or user_prompt):
+        p_toks = max(1, (len(system_prompt) + len(user_prompt)) // 4)
+    if c_toks == 0 and choice:
+        c_toks = max(1, len(choice) // 4)
     used_model = str(data.get("model", chosen_model))
     est_cost = estimate_llm_cost_usd(used_model, p_toks, c_toks)
     if budget_store is not None:
-        budget_store.record_llm_spend(
-            prompt_tokens=p_toks,
-            completion_tokens=c_toks,
-            estimated_cost_usd=est_cost,
-            hard_cap_usd=daily_cap,
-        )
+        try:
+            budget_store.record_llm_spend(
+                prompt_tokens=p_toks,
+                completion_tokens=c_toks,
+                estimated_cost_usd=est_cost,
+                hard_cap_usd=daily_cap,
+            )
+        except Exception:
+            # Do not mask a completed provider response if local SQLite accounting transiently fails
+            pass
 
     return LLMResponse(
         model=used_model,

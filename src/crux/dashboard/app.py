@@ -604,22 +604,26 @@ def create_dashboard_app(
                 commit_forecast=False,
             )
 
-        # Deduplicate keeping the newest receipt per (verifier_name, source_id) instead of clipping rcpts[:8]
+        # Deduplicate keeping the newest VERIFIED receipt per (verifier_name, source_id)
         latest_by_source: dict[tuple[str, str], EvidenceReceipt] = {}
         for r in rcpts:
             key = (r.verifier_name, r.source_id)
-            if key not in latest_by_source:
+            prev = latest_by_source.get(key)
+            if prev is None or (prev.status != EvidenceStatus.VERIFIED and r.status == EvidenceStatus.VERIFIED):
                 latest_by_source[key] = r
         selected_rcpts = list(latest_by_source.values())
+        selected_ids = {r.receipt_id for r in selected_rcpts}
 
-        # Load persisted discrepancies.jsonl & narratives.json if present
+        # Load persisted discrepancies.jsonl matching selected receipts & narratives.json if present
         discs: list[DiscrepancyRecord] = []
         disc_file = proto_dir / "discrepancies.jsonl"
         if disc_file.exists():
             for line in disc_file.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     try:
-                        discs.append(DiscrepancyRecord.model_validate_json(line))
+                        d_obj = DiscrepancyRecord.model_validate_json(line)
+                        if not d_obj.receipt_ids or any(rid in selected_ids for rid in d_obj.receipt_ids):
+                            discs.append(d_obj)
                     except Exception:
                         continue
         narratives: list[QuarantinedNarrative] = []
@@ -641,14 +645,16 @@ def create_dashboard_app(
             discrepancies=discs,
             narratives=narratives,
         )
-        (proto_dir / "court_verdict.md").write_text(res.full_report_markdown, encoding="utf-8")
-        if res.forecast_contract is not None:
-            cdir = proto_dir / "contracts"
-            cdir.mkdir(parents=True, exist_ok=True)
-            (cdir / f"{res.forecast_contract.contract_id}.json").write_text(
-                res.forecast_contract.model_dump_json(indent=2),
-                encoding="utf-8",
-            )
+        # Gate D2 fail-closed: only persist court_verdict.md & forecast contract when Judge passes Gate D2
+        if res.passed_gate_d2:
+            (proto_dir / "court_verdict.md").write_text(res.full_report_markdown, encoding="utf-8")
+            if res.forecast_contract is not None:
+                cdir = proto_dir / "contracts"
+                cdir.mkdir(parents=True, exist_ok=True)
+                (cdir / f"{res.forecast_contract.contract_id}.json").write_text(
+                    res.forecast_contract.model_dump_json(indent=2),
+                    encoding="utf-8",
+                )
         return {
             "status": "ok",
             "blue_d1": res.blue.passed_gate_d1,

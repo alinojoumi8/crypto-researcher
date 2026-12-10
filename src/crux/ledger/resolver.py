@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -10,11 +11,13 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from pydantic import TypeAdapter
 
 from ..llm import load_local_env
 from ..proxy.clients.evm_rpc import (
+    DECIMALS_SELECTOR,
     decode_abi_uint256,
     encode_balance_of_calldata,
     evm_rpc_call,
@@ -176,7 +179,18 @@ async def _fetch_live_observation(
             cur_blk = int(blk_resp["result"]["number"], 16)
             bpd = _BLOCKS_PER_DAY.get(template.chain_id, 7200)
             past_blk = max(1, cur_blk - (template.window_days * bpd))
-            dec = entry.expected_decimals if entry.expected_decimals is not None else 18
+            dec = entry.expected_decimals
+            if dec is None:
+                dec_resp = await evm_rpc_call(
+                    chain_id=template.chain_id,
+                    rpc_url=direct_url,
+                    method="eth_call",
+                    params=[{"to": entry.token_address, "data": DECIMALS_SELECTOR}, hex(cur_blk)],
+                )
+                live_dec = decode_abi_uint256(dec_resp.get("result"))
+                if live_dec is None or not (0 <= live_dec <= 36):
+                    return None, None, "Could not verify live token decimals() on-chain (fail-closed)"
+                dec = live_dec
             calldata = encode_balance_of_calldata(template.watched_address)
 
             cur_resp = await evm_rpc_call(
@@ -279,9 +293,11 @@ async def _fetch_live_observation(
             if scores and total >= quorum:
                 top_idx = max(range(len(scores)), key=lambda i: scores[i])
                 top_choice = choices[top_idx] if top_idx < len(choices) else ""
-                if any(k in top_choice for k in ("for", "yes", "approve", "yae", "pass", "accept")) or (
-                    top_idx == 0 and "against" not in top_choice and "no" not in top_choice
-                ):
+                reject_words = ("against", "no", "reject", "deny", "nay", "abstain", "cancel", "none")
+                approve_words = ("for", "yes", "approve", "yae", "pass", "accept")
+                is_reject = any(k in top_choice for k in reject_words)
+                is_approve = any(k in top_choice for k in approve_words)
+                if not is_reject and (is_approve or top_idx == 0):
                     mapped_state = "PASSED"
             rid, psha = EvidenceReceipt.make_receipt_id(resp.content, "resolver.py:snapshot_gov", now_iso)
             rcpt = EvidenceReceipt(
@@ -346,9 +362,10 @@ async def _fetch_live_observation(
 
     # 6. PredictionMarketOracle (Polymarket Gamma AND Kalshi Public v2 — with real EvidenceReceipts!)
     if isinstance(template, PredictionMarketOracle):
+        encoded_market_id = quote(template.market_id, safe="")
         if template.venue == "polymarket":
             resp = await proxy_aware_get(
-                f"https://gamma-api.polymarket.com/markets/{template.market_id}",
+                f"https://gamma-api.polymarket.com/markets/{encoded_market_id}",
                 allow_hosts={"gamma-api.polymarket.com"},
             )
             if resp.status_code != 200 or not isinstance(resp.data, dict):
@@ -360,11 +377,20 @@ async def _fetch_live_observation(
             if outcome_str not in {"YES", "NO"}:
                 prices = data.get("outcomePrices")
                 if isinstance(prices, str):
-                    prices = json.loads(prices)
+                    try:
+                        prices = json.loads(prices)
+                    except json.JSONDecodeError:
+                        prices = None
                 if isinstance(prices, list) and prices:
-                    outcome_str = "YES" if Decimal(str(prices[0])) >= Decimal("0.95") else "NO"
+                    p0 = Decimal(str(prices[0]))
+                    if p0 >= Decimal("0.99"):
+                        outcome_str = "YES"
+                    elif p0 <= Decimal("0.01"):
+                        outcome_str = "NO"
+                    else:
+                        return None, None, f"Polymarket closed without settled final outcome (p0={p0})"
                 else:
-                    outcome_str = "NO"
+                    return None, None, "Polymarket closed without explicit settled outcome"
             rid, psha = EvidenceReceipt.make_receipt_id(resp.content, "resolver.py:polymarket", now_iso)
             rcpt = EvidenceReceipt(
                 receipt_id=rid,
@@ -380,16 +406,23 @@ async def _fetch_live_observation(
             return {"resolved_outcome": outcome_str}, rcpt, f"Polymarket closed -> {outcome_str}"
 
         if template.venue == "kalshi":
+            kalshi_url = f"https://api.elections.kalshi.com/trade-api/v2/markets/{encoded_market_id}"
             resp = await proxy_aware_get(
-                f"https://api.elections.kalshi.com/trade-api/v2/markets/{template.market_id}",
+                kalshi_url,
                 allow_hosts={"api.elections.kalshi.com"},
             )
+            if resp.status_code == 429:
+                await asyncio.sleep(0.6)
+                resp = await proxy_aware_get(
+                    kalshi_url,
+                    allow_hosts={"api.elections.kalshi.com"},
+                )
             if resp.status_code != 200 or not isinstance(resp.data, dict):
                 return None, None, f"Kalshi HTTP {resp.status_code}"
             mkt = resp.data.get("market") or resp.data
             st = str(mkt.get("status") or "").lower()
             res_raw = str(mkt.get("result") or "").upper()
-            if st not in {"settled", "finalized"} or res_raw not in {"YES", "NO"}:
+            if st not in {"settled", "finalized", "determined"} or res_raw not in {"YES", "NO"}:
                 return None, None, f"Kalshi market not yet settled (status={st!r}, result={res_raw!r})"
             rid, psha = EvidenceReceipt.make_receipt_id(resp.content, "resolver.py:kalshi", now_iso)
             rcpt = EvidenceReceipt(
@@ -418,7 +451,7 @@ async def resolve_open_predictions(
     """Evaluate due predictions (or preview live state on dry_run) and commit unconditional {0, 1} resolutions."""
     ledger = HashChainLedger(ledger_path)
     commits, resolutions = ledger.list_commits_and_resolutions()
-    resolved_keys = {(r["contract_id"], r["pred_id"]) for r in resolutions}
+    resolved_map = {(r["contract_id"], r["pred_id"]): int(r["outcome"]) for r in resolutions}
     now = datetime.now(timezone.utc)
     results: list[ResolutionPreview] = []
     shadow_store = ShadowRatchetStore(shadow_db_path) if (shadow_db_path is not None and not dry_run) else None
@@ -428,7 +461,9 @@ async def resolve_open_predictions(
         slug = c["canonical_asset"]["protocol_slug"]
         for p in c.get("falsifiable_predictions", []):
             pid = p["pred_id"]
-            if (cid, pid) in resolved_keys:
+            if (cid, pid) in resolved_map:
+                if shadow_store is not None:
+                    shadow_store.resolve_matching_observations(forecast_key=f"{cid}:{pid}", outcome=resolved_map[(cid, pid)])
                 continue
             resolve_dt = datetime.fromisoformat(p["resolve_at_utc"].replace("Z", "+00:00"))
             is_due = resolve_dt <= now
@@ -438,8 +473,16 @@ async def resolve_open_predictions(
                 )
                 continue
 
-            tmpl = _ORACLE_ADAPTER.validate_python(p["oracle_template"])
-            obs, rcpt, note = await _fetch_live_observation(tmpl, protocol_slug=slug, vault_dir=vault_dir)
+            try:
+                tmpl = _ORACLE_ADAPTER.validate_python(p["oracle_template"])
+                obs, rcpt, note = await _fetch_live_observation(tmpl, protocol_slug=slug, vault_dir=vault_dir)
+            except Exception as exc:
+                results.append(
+                    ResolutionPreview(
+                        cid, pid, slug, is_due, p["resolve_at_utc"], None, None, f"Resolver error: {type(exc).__name__}: {exc}"
+                    )
+                )
+                continue
             if obs is None or rcpt is None:
                 results.append(
                     ResolutionPreview(

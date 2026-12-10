@@ -393,7 +393,7 @@ class BiTemporalStore:
                     completion_tokens = completion_tokens + excluded.completion_tokens,
                     estimated_cost_usd = estimated_cost_usd + excluded.estimated_cost_usd,
                     calls_count = calls_count + 1,
-                    hard_cap_usd = excluded.hard_cap_usd
+                    hard_cap_usd = MIN(hard_cap_usd, excluded.hard_cap_usd)
                 """,
                 (day, int(prompt_tokens), int(completion_tokens), float(estimated_cost_usd), float(hard_cap_usd)),
             )

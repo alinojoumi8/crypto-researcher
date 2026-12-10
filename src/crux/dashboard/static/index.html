@@ -929,20 +929,24 @@
               </div>
               <div class="kpi-grid" id="scoreboard-kpis"></div>
               <div id="scoreboard-action-output" class="action-result-box"></div>
-              <div style="margin-top:18px;overflow-x:auto;">
+              <div style="margin-top:18px;">
                 <div class="micro-label"><span>Shadow Playbook Candidates</span></div>
                 <p class="section-hint">Prospective forward-only candidates (zero historical replay — Gate V5.1).</p>
-                <table class="data-table compact">
-                  <thead><tr><th>Trial</th><th>Candidate ID</th><th>Status</th><th>Created UTC</th><th>Pairs</th><th>Gate</th></tr></thead>
-                  <tbody id="ratchet-table-body"></tbody>
-                </table>
+                <div style="overflow-x:auto;">
+                  <table class="data-table compact">
+                    <thead><tr><th>Trial</th><th>Candidate ID</th><th>Status</th><th>Created UTC</th><th>Pairs</th><th>Gate</th></tr></thead>
+                    <tbody id="ratchet-table-body"></tbody>
+                  </table>
+                </div>
               </div>
-              <div style="margin-top:18px;overflow-x:auto;">
+              <div style="margin-top:18px;">
                 <div class="micro-label"><span>Recent Forecast Commits</span></div>
-                <table class="data-table compact">
-                  <thead><tr><th>Contract</th><th>Protocol</th><th>Prediction</th><th>Model / Base</th><th>Resolve</th></tr></thead>
-                  <tbody id="ledger-table-body"></tbody>
-                </table>
+                <div style="overflow-x:auto;">
+                  <table class="data-table compact">
+                    <thead><tr><th>Contract</th><th>Protocol</th><th>Prediction</th><th>Model / Base</th><th>Resolve</th></tr></thead>
+                    <tbody id="ledger-table-body"></tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
@@ -1328,7 +1332,7 @@
         <div class="kpi-card"><div class="kpi-label mono">10-Bin ECE &amp; Budget</div><div class="kpi-val num">${l.ece}</div><div class="kpi-meta mono">Target < 0.05 · LLM $${Number(b.estimated_cost_usd || 0).toFixed(3)}/$${Number(b.hard_cap_usd || 10).toFixed(0)}</div></div>
       `;
       document.getElementById('ratchet-table-body').innerHTML = ov.ratchet.candidates.length
-        ? ov.ratchet.candidates.map(c => `<tr><td class="mono num nowrap">#${c.trial_number}</td><td class="mono nowrap">${esc(c.candidate_id)}</td><td><span class="flag-pill ok">${esc(c.status)}</span></td><td class="mono nowrap">${esc(c.created_at_utc.slice(0,19))}</td><td class="mono num">${c.resolved_pairs}</td><td><button class="btn" style="padding:3px 8px;font-size:11px;" onclick="triggerEvaluateCandidate('${esc(c.candidate_id)}')">Evaluate</button></td></tr>`).join('')
+        ? ov.ratchet.candidates.map(c => `<tr><td class="mono num nowrap">#${c.trial_number}</td><td class="mono nowrap">${esc(c.candidate_id)}</td><td><span class="flag-pill ok">${esc(c.status)}</span></td><td class="mono nowrap">${esc(c.created_at_utc.slice(0,19))}</td><td class="mono num">${c.resolved_pairs}</td><td><button class="btn" style="padding:3px 8px;font-size:11px;" data-candidate-id="${esc(c.candidate_id)}" onclick="triggerEvaluateCandidate(this.dataset.candidateId)">Evaluate</button></td></tr>`).join('')
         : '<tr><td colspan="6" style="color:var(--text-muted);">No shadow playbook candidates registered yet.</td></tr>';
 
       document.getElementById('ledger-table-body').innerHTML = led.commits.slice(0, 15).map(c => {
@@ -1399,7 +1403,12 @@
       box.style.display = 'block';
       box.textContent = `Evaluating promotion gates (Kish N_eff, BSS, ECE, DSR) for ${candidateId}...`;
       try {
-        const res = await (await fetch(`/api/actions/ratchet/evaluate/${encodeURIComponent(candidateId)}`, { method: 'POST' })).json();
+        const resp = await fetch(`/api/actions/ratchet/evaluate/${encodeURIComponent(candidateId)}`, { method: 'POST' });
+        const res = await resp.json();
+        if (!resp.ok) {
+          box.textContent = `Evaluation failed (HTTP ${resp.status}): ${res.detail || JSON.stringify(res)}`;
+          return;
+        }
         const reasons = (res.blocking_reasons || []).length ? '\nBlocking:\n- ' + res.blocking_reasons.join('\n- ') : '\nAll statistical gates PASSED (ready for human PR merge).';
         box.textContent = `Candidate ${res.candidate_id} | Approved=${res.approved_for_human_pr} | N_resolved=${res.n_resolved} | N_trials=${res.n_trials_cumulative} | Kish N_eff=${res.kish_n_eff} | BSS=${res.challenger_bss} | ECE=${res.challenger_ece} | DSR=${res.dsr_probability}${reasons}`;
       } catch (e) {

@@ -67,6 +67,12 @@ DETERMINISTIC_ALLOW_HOSTS: set[str] = {
     "www.deribit.com",
 }
 
+DETERMINISTIC_POST_ALLOW_HOSTS: set[str] = {
+    "api.hyperliquid.xyz",
+    "hub.snapshot.org",
+    "api.tally.xyz",
+}
+
 NARRATIVE_ALLOW_HOSTS: set[str] = {
     "mcp.delphidigital.io",
     "governance.aave.com",
@@ -231,9 +237,14 @@ async def deterministic_get(req: ProxyGetRequest) -> dict[str, Any]:
 
 @app.post("/deterministic/post")
 async def deterministic_post(req: ProxyPostRequest) -> dict[str, Any]:
-    """Read-only HTTPS POST against allow-listed deterministic APIs (Hyperliquid info, Snapshot GraphQL)."""
+    """Read-only HTTPS POST strictly limited to non-RPC structured APIs (blocks write-RPC smuggling)."""
+    if isinstance(req.json_body, dict):
+        method_val = str(req.json_body.get("method") or "")
+        forbidden_prefixes = ("eth_send", "eth_sign", "personal_", "wallet_", "sendTransaction", "sendRawTransaction")
+        if method_val.startswith(forbidden_prefixes):
+            raise HTTPException(status_code=403, detail=f"Write/signing RPC method blocked on POST: {method_val}")
     try:
-        resp = await safe_http_post(req.url, allow_hosts=DETERMINISTIC_ALLOW_HOSTS, json_body=req.json_body)
+        resp = await safe_http_post(req.url, allow_hosts=DETERMINISTIC_POST_ALLOW_HOSTS, json_body=req.json_body)
     except ProxySecurityError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
@@ -294,7 +305,7 @@ async def deterministic_etherscan(req: EtherscanSourceRequest) -> dict[str, Any]
         comp = res[0].get("CompilerVersion") or None
         verified = bool(cname and src)
         return {
-            "status": "VERIFIED",
+            "status": "VERIFIED" if verified else "UNVERIFIED",
             "http_status": 200,
             "data": {
                 "verified": verified,
@@ -337,7 +348,9 @@ async def deterministic_safe(req: SafeMultisigRequest) -> dict[str, Any]:
             resp = await safe_http_get(f"{base_url}/", allow_hosts={host}, headers=headers, timeout_s=10.0)
             if resp.status_code == 200:
                 info = resp.json()
-                if "owners" in info and "threshold" in info:
+                owners_val = info.get("owners")
+                threshold_val = info.get("threshold")
+                if isinstance(owners_val, list) and isinstance(threshold_val, int) and not isinstance(threshold_val, bool):
                     pending_count: int | None = None
                     try:
                         q_resp = await safe_http_get(
@@ -352,13 +365,14 @@ async def deterministic_safe(req: SafeMultisigRequest) -> dict[str, Any]:
                             pending_count = int(q_data.get("count", len(q_data.get("results") or [])))
                     except Exception:
                         pending_count = None
+                    mods_val = info.get("modules")
                     return {
                         "status": "VERIFIED",
                         "http_status": 200,
                         "data": {
-                            "owners_count": len(info.get("owners", [])),
-                            "threshold": int(info.get("threshold", 0)),
-                            "modules_count": len(info.get("modules", []) or []),
+                            "owners_count": len(owners_val),
+                            "threshold": threshold_val,
+                            "modules_count": len(mods_val) if isinstance(mods_val, list) else None,
                             "pending_tx_count": pending_count,
                             "source": "safe_tx_service_api_proxy",
                         },
@@ -372,8 +386,27 @@ async def deterministic_safe(req: SafeMultisigRequest) -> dict[str, Any]:
 
 @app.post("/deterministic/github")
 async def deterministic_github(req: GitHubCommitsRequest) -> dict[str, Any]:
-    """Proxy-authenticated GitHub commits read (keeps GITHUB_TOKEN outside sandbox)."""
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "crux-researcher/0.2"}
+    """Proxy-authenticated public GitHub commits read (verifies repo is public before using GITHUB_TOKEN)."""
+    base_headers = {"Accept": "application/vnd.github+json", "User-Agent": "crux-researcher/0.2"}
+    # Gate V3.1/V3.3: Verify repository is publicly accessible WITHOUT GITHUB_TOKEN first so a compromised
+    # sandbox can never use the operator's token to exfiltrate private repositories.
+    try:
+        meta_resp = await safe_http_get(
+            f"https://api.github.com/repos/{req.repo}",
+            allow_hosts={"api.github.com"},
+            headers=base_headers,
+            timeout_s=10.0,
+        )
+        if meta_resp.status_code == 200 and meta_resp.json().get("private") is True:
+            raise HTTPException(status_code=403, detail=f"Private GitHub repository blocked: {req.repo}")
+        if meta_resp.status_code == 404:
+            raise HTTPException(status_code=403, detail=f"Repository not publicly accessible: {req.repo}")
+    except HTTPException:
+        raise
+    except (ProxySecurityError, httpx.HTTPError):
+        pass
+
+    headers = dict(base_headers)
     if tok := os.getenv("GITHUB_TOKEN", "").strip():
         headers["Authorization"] = f"Bearer {tok}"
     try:
@@ -401,22 +434,27 @@ async def deterministic_github(req: GitHubCommitsRequest) -> dict[str, Any]:
 
 @app.post("/deterministic/x402")
 async def deterministic_x402(req: X402FetchRequest) -> dict[str, Any]:
-    """Proxy-isolated x402 micro-payment policy gate (Gate V3.1/V6.1 — fail-closed outside agent sandbox)."""
+    """Proxy-isolated x402 micro-payment policy gate (Gate V3.1/V6.1 — validates without debit when disabled)."""
+    now = datetime.now(timezone.utc)
     try:
-        auth = _x402_guard.authorize_payment(url=req.url, demanded_usd=req.quoted_usd, now=datetime.now(timezone.utc))
+        host, amt, _day_key, spent_today, _ts = _x402_guard.validate_policy(
+            url=req.url,
+            demanded_usd=req.quoted_usd,
+            now=now,
+        )
     except (X402PolicyError, ValueError, ArithmeticError) as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
-    # Fail closed unless an isolated external proxy signer is explicitly provisioned (zero keys in repo/sandbox)
+    # Fail closed without debiting budget unless an isolated external proxy signer is explicitly provisioned
     if os.getenv("CRUX_X402_SIGNER_ENABLED", "").strip() != "1":
         return {
             "status": "UNVERIFIED",
             "http_status": 402,
             "policy_authorized": True,
-            "vendor_host": auth.host,
-            "quoted_usd": str(auth.amount_usd),
-            "daily_spent_after_usd": str(auth.daily_spent_after_usd),
-            "remaining_wallet_usd": str(auth.wallet_remaining_usd),
+            "vendor_host": host,
+            "quoted_usd": str(amt),
+            "daily_spent_after_usd": str(spent_today),
+            "remaining_wallet_usd": str(_x402_guard._wallet_remaining),
             "failure_reason": "x402 policy passed caps, but proxy micro-wallet signing is disabled (Gate V3.1 fail-closed)",
         }
 
@@ -430,9 +468,12 @@ async def deterministic_x402(req: X402FetchRequest) -> dict[str, Any]:
             "http_status": resp.status_code,
             "failure_reason": f"x402 upstream returned HTTP {resp.status_code}",
         }
+    auth = _x402_guard.authorize_payment(url=req.url, demanded_usd=amt, now=now)
     return {
         "status": "VERIFIED",
         "http_status": 200,
+        "daily_spent_after_usd": str(auth.daily_spent_after_usd),
+        "remaining_wallet_usd": str(auth.wallet_remaining_usd),
         "raw_payload_sha256": hashlib.sha256(resp.content).hexdigest(),
         "data": resp.json(),
     }

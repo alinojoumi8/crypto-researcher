@@ -334,24 +334,30 @@ async def execute_watch_sweep_with_actions(
     for o in outcomes:
         entry = reg[o.protocol_slug]
         for ev, _dec in o.admitted_events:
-            patch = await apply_surgical_wiki_patch(
-                entry=entry,
-                event=ev,
-                store=store,
-                vault_dir=vault_dir,
-                use_llm=llm_patch,
-            )
+            try:
+                patch = await apply_surgical_wiki_patch(
+                    entry=entry,
+                    event=ev,
+                    store=store,
+                    vault_dir=vault_dir,
+                    use_llm=llm_patch,
+                )
+            except Exception:
+                continue
             if patch.committed:
                 patches_committed += 1
-                await deliver_delta_brief(
-                    protocol_slug=entry.slug,
-                    domain=ev.domain,
-                    brief_text=patch.brief_text,
-                    receipt_ids=[ev.receipt.receipt_id],
-                    store=store,
-                    dry_run=dry_run,
-                )
-                alerts_sent += 1
+                try:
+                    await deliver_delta_brief(
+                        protocol_slug=entry.slug,
+                        domain=ev.domain,
+                        brief_text=patch.brief_text,
+                        receipt_ids=[ev.receipt.receipt_id],
+                        store=store,
+                        dry_run=dry_run,
+                    )
+                    alerts_sent += 1
+                except Exception:
+                    continue
 
     return WatchSweepSummary(
         protocols=len(outcomes),

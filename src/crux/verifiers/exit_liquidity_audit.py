@@ -145,22 +145,31 @@ async def run_exit_liquidity_audit(
 
         # Live DEX sell quotes (Jupiter / KyberSwap) + DexScreener wash-volume & FDV ratio
         if include_dex_quotes:
-            dec = entry.expected_decimals if entry.expected_decimals is not None else (9 if entry.chain_id.startswith("solana:") else 18)
-            dex_quotes = await fetch_dex_sell_quotes(
-                chain_id=entry.chain_id,
-                token_address=entry.token_address,
-                decimals=dec,
-                mid_price_usd=mid,
-            )
-            metrics.update(dex_quotes)
+            if entry.expected_decimals is not None:
+                dex_quotes = await fetch_dex_sell_quotes(
+                    chain_id=entry.chain_id,
+                    token_address=entry.token_address,
+                    decimals=entry.expected_decimals,
+                    mid_price_usd=mid,
+                )
+                metrics.update(dex_quotes)
 
-            ds_metrics = await fetch_dexscreener_wash_metrics(entry.token_address)
+            ds_metrics = await fetch_dexscreener_wash_metrics(entry.token_address, chain_id=entry.chain_id)
             metrics.update(ds_metrics)
             if ds_metrics.get("fdv_usd") and depth_2pct > 0:
                 fdv_ratio = (Decimal(ds_metrics["fdv_usd"]) / depth_2pct).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN)
                 metrics["fdv_to_depth_2pct_ratio"] = str(fdv_ratio)
 
-        rid, psha = EvidenceReceipt.make_receipt_id(raw_bytes, "exit_liquidity_audit.py", now_iso)
+        # Hash canonical bundle covering orderbook + all attached perp/DEX/wash metrics (Gate V1.1)
+        combined_payload = json.dumps(
+            {
+                "source_id": source_id,
+                "orderbook_sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                "extracted_metrics": metrics,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+        rid, psha = EvidenceReceipt.make_receipt_id(combined_payload, "exit_liquidity_audit.py", now_iso)
         receipt = EvidenceReceipt(
             receipt_id=rid,
             canonical_asset=asset,

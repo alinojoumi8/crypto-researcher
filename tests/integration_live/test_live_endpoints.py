@@ -229,13 +229,18 @@ async def test_live_all_oracle_resolvers_no_stubs() -> None:
         "https://api.elections.kalshi.com/trade-api/v2/markets?status=settled&limit=5",
         allow_hosts={"api.elections.kalshi.com"},
     )
-    if k_list.status_code == 200:
-        mkts = [m for m in (k_list.json().get("markets") or []) if str(m.get("result", "")).lower() in {"yes", "no"}]
-        if mkts:
-            k_tmpl = PredictionMarketOracle(venue="kalshi", market_id=mkts[0]["ticker"], expected_outcome="YES")
-            k_obs, k_rcpt, _ = await _fetch_live_observation(k_tmpl, protocol_slug="aave", vault_dir=vault)
-            assert k_obs is not None and k_rcpt is not None and k_rcpt.status == EvidenceStatus.VERIFIED
-            assert evaluate_oracle_template(k_tmpl, k_obs) in (0, 1)
+    assert k_list.status_code == 200, f"Kalshi list HTTP {k_list.status_code}"
+    mkts = [
+        m
+        for m in (k_list.json().get("markets") or [])
+        if str(m.get("result", "")).lower() in {"yes", "no"}
+        and str(m.get("status", "")).lower() in {"settled", "finalized", "determined"}
+    ]
+    assert len(mkts) >= 1, "Expected at least one settled Kalshi market with yes/no result"
+    k_tmpl = PredictionMarketOracle(venue="kalshi", market_id=mkts[0]["ticker"], expected_outcome="YES")
+    k_obs, k_rcpt, k_note = await _fetch_live_observation(k_tmpl, protocol_slug="aave", vault_dir=vault)
+    assert k_obs is not None and k_rcpt is not None and k_rcpt.status == EvidenceStatus.VERIFIED, f"Kalshi failed: {k_note}"
+    assert evaluate_oracle_template(k_tmpl, k_obs) in (0, 1)
 
     # 4. GovernanceProposalOracle (Snapshot closed proposal live resolution on aavedao.eth)
     from crux.security.ssrf import safe_http_post

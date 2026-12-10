@@ -42,6 +42,9 @@ async def _solana_rpc_with_fallback(method: str, params: list[Any]) -> tuple[dic
                 params=params,
                 direct_url=direct_url,
             )
+            if isinstance(data, dict) and data.get("error"):
+                last_err = RuntimeError(f"Solana RPC {host} JSON-RPC error: {data['error']}")
+                continue
             return data, host
         except Exception as exc:
             last_err = exc
@@ -63,14 +66,14 @@ async def inspect_bpf_loader_v3_upgrade_authority(program_id: str) -> dict[str, 
     info = parsed.get("info") or {}
     program_data_addr = info.get("programData")
 
-    if owner != BPF_LOADER_UPGRADEABLE_PROGRAM or not program_data_addr:
+    if not owner or owner != BPF_LOADER_UPGRADEABLE_PROGRAM or not program_data_addr:
         return {
             "program_id": program_id,
             "is_upgradeable_loader_v3": owner == BPF_LOADER_UPGRADEABLE_PROGRAM,
             "program_data_address": program_data_addr,
             "upgrade_authority": None,
             "upgrade_authority_active": False,
-            "immutable": owner != BPF_LOADER_UPGRADEABLE_PROGRAM,
+            "immutable": bool(owner) and owner != BPF_LOADER_UPGRADEABLE_PROGRAM,
             "last_deploy_slot": None,
         }
 

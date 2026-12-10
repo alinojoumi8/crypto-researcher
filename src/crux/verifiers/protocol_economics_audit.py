@@ -148,7 +148,16 @@ async def run_protocol_economics_audit(
                 if y_summary:
                     metrics.update(y_summary)
 
-            rid, psha = EvidenceReceipt.make_receipt_id(tvl_resp.content, "protocol_economics_audit.py:tvl", now_iso)
+            combined_tvl_payload = json.dumps(
+                {
+                    "tvl_sha256": hashlib.sha256(tvl_resp.content).hexdigest(),
+                    "extracted_metrics": metrics,
+                },
+                sort_keys=True,
+            ).encode("utf-8")
+            rid, psha = EvidenceReceipt.make_receipt_id(
+                combined_tvl_payload, "protocol_economics_audit.py:tvl", now_iso
+            )
             receipts.append(
                 EvidenceReceipt(
                     receipt_id=rid,
@@ -240,7 +249,16 @@ async def run_protocol_economics_audit(
             except Exception:
                 pass
 
-            rid, psha = EvidenceReceipt.make_receipt_id(fee_resp.content, "protocol_economics_audit.py:fees", now_iso)
+            combined_fee_payload = json.dumps(
+                {
+                    "fees_sha256": hashlib.sha256(fee_resp.content).hexdigest(),
+                    "extracted_metrics": fee_metrics,
+                },
+                sort_keys=True,
+            ).encode("utf-8")
+            rid, psha = EvidenceReceipt.make_receipt_id(
+                combined_fee_payload, "protocol_economics_audit.py:fees", now_iso
+            )
             receipts.append(
                 EvidenceReceipt(
                     receipt_id=rid,

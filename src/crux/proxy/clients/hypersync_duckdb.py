@@ -47,7 +47,12 @@ def aggregate_transfers_in_duckdb(
         );
         """
     )
-    rows: list[tuple[int, str, str, float]] = []
+    rows: list[tuple[int, str, str, str]] = []
+    total_vol = Decimal("0")
+    outflow = Decimal("0")
+    inflow = Decimal("0")
+    w = watched_address.lower() if watched_address else None
+
     for log in logs:
         topics = log.get("topics") or []
         if len(topics) < 3:
@@ -59,37 +64,25 @@ def aggregate_transfers_in_duckdb(
             raw_int = int(raw_hex, 16)
         except ValueError:
             continue
-        amt = float(scale_token_amount(raw_int, decimals))
+        amt_dec = scale_token_amount(raw_int, decimals)
+        total_vol += amt_dec
+        if w:
+            if sender == w:
+                outflow += amt_dec
+            if recipient == w:
+                inflow += amt_dec
         blk = int(log.get("block_number") or 0)
-        rows.append((blk, sender, recipient, amt))
+        rows.append((blk, sender, recipient, str(amt_dec)))
 
     if rows:
-        conn.executemany("INSERT INTO transfer_events VALUES (?, ?, ?, ?)", rows)
+        conn.executemany("INSERT INTO transfer_events VALUES (?, ?, ?, CAST(? AS DOUBLE))", rows)
 
     total_count = int(conn.execute("SELECT COUNT(*) FROM transfer_events").fetchone()[0])
-    total_vol = Decimal(str(conn.execute("SELECT COALESCE(SUM(amount_norm), 0) FROM transfer_events").fetchone()[0]))
     metrics: dict[str, str] = {
         "transfer_log_count": str(total_count),
         "transfer_total_volume_tokens": str(total_vol.quantize(Decimal("0.0001"))),
     }
-    if watched_address:
-        w = watched_address.lower()
-        outflow = Decimal(
-            str(
-                conn.execute(
-                    "SELECT COALESCE(SUM(amount_norm), 0) FROM transfer_events WHERE sender = ?",
-                    [w],
-                ).fetchone()[0]
-            )
-        )
-        inflow = Decimal(
-            str(
-                conn.execute(
-                    "SELECT COALESCE(SUM(amount_norm), 0) FROM transfer_events WHERE recipient = ?",
-                    [w],
-                ).fetchone()[0]
-            )
-        )
+    if w:
         metrics["watched_outflow_tokens"] = str(outflow.quantize(Decimal("0.0001")))
         metrics["watched_inflow_tokens"] = str(inflow.quantize(Decimal("0.0001")))
         metrics["watched_net_outflow_tokens"] = str((outflow - inflow).quantize(Decimal("0.0001")))
@@ -132,17 +125,19 @@ async def query_hypersync_erc20_transfers(
         if tok:
             headers["Authorization"] = f"Bearer {tok}"
 
-    log_filter: dict[str, Any] = {
-        "address": [asset.token_address],
-        "topics": [[ERC20_TRANSFER_TOPIC0]],
-    }
+    log_filters: list[dict[str, Any]]
     if watched_address:
         padded = "0x" + watched_address.lower().removeprefix("0x").zfill(64)
-        log_filter["topics"] = [[ERC20_TRANSFER_TOPIC0], [padded]]
+        log_filters = [
+            {"address": [asset.token_address], "topics": [[ERC20_TRANSFER_TOPIC0], [padded]]},
+            {"address": [asset.token_address], "topics": [[ERC20_TRANSFER_TOPIC0], [], [padded]]},
+        ]
+    else:
+        log_filters = [{"address": [asset.token_address], "topics": [[ERC20_TRANSFER_TOPIC0]]}]
 
     query_body: dict[str, Any] = {
         "from_block": from_block,
-        "logs": [log_filter],
+        "logs": log_filters,
         "field_selection": {
             "log": ["block_number", "address", "data", "topic0", "topic1", "topic2"],
         },
@@ -160,7 +155,7 @@ async def query_hypersync_erc20_transfers(
             headers=headers,
             timeout_s=15.0,
         )
-        if resp.status_code != 200 or not isinstance(resp.data, dict):
+        if resp.status_code != 200 or not isinstance(resp.data, dict) or not isinstance(resp.data.get("data"), list):
             rid, psha = EvidenceReceipt.make_receipt_id(resp.content or b"{}", "hypersync_duckdb.py", now_iso)
             return EvidenceReceipt(
                 receipt_id=rid,
@@ -170,14 +165,16 @@ async def query_hypersync_erc20_transfers(
                 source_id=f"hypersync:{host}",
                 block_or_bar_ts=now_iso,
                 status=EvidenceStatus.UNVERIFIED,
-                failure_reason=f"Envio HyperSync returned HTTP {resp.status_code}",
+                failure_reason=f"Envio HyperSync returned HTTP {resp.status_code} or missing data batches",
                 raw_payload_sha256=psha,
             )
 
         raw_logs: list[dict[str, Any]] = []
-        for batch in resp.data.get("data") or []:
+        for batch in resp.data["data"]:
             for lg in batch.get("logs") or []:
-                topics = [lg.get(f"topic{i}") for i in range(3) if lg.get(f"topic{i}")]
+                topics = lg.get("topics")
+                if not isinstance(topics, list) or not topics:
+                    topics = [lg.get(f"topic{i}") for i in range(3) if lg.get(f"topic{i}")]
                 raw_logs.append(
                     {
                         "block_number": lg.get("block_number", 0),

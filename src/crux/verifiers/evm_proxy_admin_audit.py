@@ -252,8 +252,8 @@ async def run_evm_proxy_admin_audit(entry: ProtocolEntry) -> tuple[EvidenceRecei
         )
         return receipt, []
 
-    candidates, numeric_chain, safe_slug = rpc_candidates_for(target_chain)
     try:
+        candidates, numeric_chain, safe_slug = rpc_candidates_for(target_chain)
         rpc_url, rpc_host, blk_resp = await pick_working_evm_rpc(
             target_chain,
             candidates=candidates,

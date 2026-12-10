@@ -16,7 +16,14 @@ from urllib.parse import urlencode, urlparse
 
 import httpx
 
-from ...security.ssrf import safe_http_get, safe_http_post
+from ...security.ssrf import (
+    ProxySecurityError,
+    safe_http_get,
+    safe_http_post,
+    validate_public_https_url,
+)
+
+_FORBIDDEN_RPC_PREFIXES = ("eth_send", "eth_sign", "personal_", "wallet_", "sendTransaction", "sendRawTransaction")
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,7 @@ async def proxy_aware_get(
     host = (urlparse(full_url).hostname or "").lower()
 
     if is_sandbox_mode():
+        validate_public_https_url(full_url, allow_hosts=allow_hosts, resolve_dns=False)
         proxy_base = get_proxy_url()
         async with httpx.AsyncClient(follow_redirects=False, timeout=timeout_s) as client:
             resp = await client.post(
@@ -125,6 +133,7 @@ async def proxy_aware_post(
     host = (urlparse(url).hostname or "").lower()
 
     if is_sandbox_mode():
+        validate_public_https_url(url, allow_hosts=allow_hosts, resolve_dns=False)
         proxy_base = get_proxy_url()
         async with httpx.AsyncClient(follow_redirects=False, timeout=timeout_s) as client:
             resp = await client.post(
@@ -141,8 +150,17 @@ async def proxy_aware_post(
             )
         body = resp.json()
         upstream_status = int(body.get("http_status", 502))
+        if body.get("status") != "VERIFIED":
+            raw_bytes = json.dumps(body, sort_keys=True).encode("utf-8")
+            return TransportResponse(
+                status_code=upstream_status if upstream_status >= 400 else 502,
+                content=raw_bytes,
+                text=raw_bytes.decode("utf-8", errors="replace"),
+                data=None,
+                source_host=f"proxy:{host}",
+            )
         data = body.get("data")
-        raw_bytes = json.dumps(data if data is not None else body, sort_keys=True).encode("utf-8")
+        raw_bytes = json.dumps(data, sort_keys=True).encode("utf-8")
         return TransportResponse(
             status_code=upstream_status,
             content=raw_bytes,
@@ -181,7 +199,9 @@ async def proxy_aware_rpc(
     direct_url: str | None = None,
     timeout_s: float = 20.0,
 ) -> dict[str, Any]:
-    """Execute a read-only JSON-RPC call via data-proxy (sandbox mode) or direct RPC URL (host mode)."""
+    """Execute a read-only JSON-RPC call via data-proxy (sandbox) or direct RPC URL (host), blocking writes everywhere."""
+    if method.startswith(_FORBIDDEN_RPC_PREFIXES):
+        raise ProxySecurityError(f"Write/signing RPC method blocked (Gate V3.1): {method}")
     if is_sandbox_mode():
         proxy_base = get_proxy_url()
         async with httpx.AsyncClient(follow_redirects=False, timeout=timeout_s) as client:

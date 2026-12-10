@@ -75,13 +75,18 @@ class HashChainLedger:
         """Atomically mirror ledger.jsonl + SHA-256 digest when CRUX_LEDGER_MIRROR_DIR is configured."""
         if self.mirror_dir is None or not self.path.exists():
             return
+        if self.mirror_dir.resolve() == self.path.parent.resolve():
+            raise ValueError("CRUX_LEDGER_MIRROR_DIR must not resolve to the primary ledger directory")
         self.mirror_dir.mkdir(parents=True, exist_ok=True)
         dest = self.mirror_dir / self.path.name
         tmp = dest.with_suffix(".jsonl.tmp")
         shutil.copyfile(self.path, tmp)
+        digest = hashlib.sha256(tmp.read_bytes()).hexdigest()
         tmp.replace(dest)
-        digest = hashlib.sha256(dest.read_bytes()).hexdigest()
-        (self.mirror_dir / f"{self.path.stem}.sha256").write_text(f"{digest}  {dest.name}\n", encoding="utf-8")
+        sha_dest = self.mirror_dir / f"{self.path.stem}.sha256"
+        sha_tmp = sha_dest.with_suffix(".sha256.tmp")
+        sha_tmp.write_text(f"{digest}  {dest.name}\n", encoding="utf-8")
+        sha_tmp.replace(sha_dest)
 
     def _append(self, record_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         entries = self._read_entries()
@@ -100,7 +105,13 @@ class HashChainLedger:
         }
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, sort_keys=True) + "\n")
-        self._sync_mirror()
+        try:
+            self._sync_mirror()
+        except ValueError:
+            raise
+        except Exception:
+            # Primary append already committed cleanly; mirror failure must not mask the committed record
+            pass
         return record
 
     def commit_contract(self, contract: CruxForecastContract) -> dict[str, Any]:

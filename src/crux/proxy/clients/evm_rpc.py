@@ -176,11 +176,12 @@ async def pick_working_evm_rpc(
 
     last_err: Exception | None = None
     for url in candidates:
+        host = (urlparse(url).hostname or "evm-rpc").lower()
         try:
             cid_resp = await proxy_aware_rpc(chain_id=chain_id, method="eth_chainId", params=[], direct_url=url)
             cid_hex = cid_resp.get("result")
             if not isinstance(cid_hex, str) or int(cid_hex, 16) != expected_chain_id:
-                raise ValueError(f"RPC {url} returned eth_chainId={cid_hex!r}, expected {expected_chain_id}")
+                raise ValueError(f"RPC host {host} returned eth_chainId={cid_hex!r}, expected {expected_chain_id}")
             blk_resp = await proxy_aware_rpc(
                 chain_id=chain_id,
                 method="eth_getBlockByNumber",
@@ -188,11 +189,10 @@ async def pick_working_evm_rpc(
                 direct_url=url,
             )
             if blk_resp.get("result"):
-                host = (urlparse(url).hostname or "evm-rpc").lower()
                 return url, host, blk_resp
         except Exception as exc:
             last_err = exc
-    raise RuntimeError(f"All EVM RPC endpoints failed: {last_err}")
+    raise RuntimeError(f"All EVM RPC endpoints failed: {type(last_err).__name__}: {last_err}")
 
 
 async def probe_safe_onchain_rpc(
@@ -230,11 +230,11 @@ async def probe_safe_onchain_rpc(
             method="eth_call",
             params=[{"to": admin_addr, "data": SAFE_GET_MODULES_PAGINATED_CALLDATA}, block_hex],
         )
-        modules = decode_abi_address_array(mod_resp.get("result")) or []
+        modules = decode_abi_address_array(mod_resp.get("result"))
         return {
             "owners_count": len(owners),
             "threshold": threshold,
-            "modules_count": len(modules),
+            "modules_count": len(modules) if modules is not None else None,
             "pending_tx_count": None,
             "source": "onchain_rpc_fallback",
         }

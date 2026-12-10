@@ -197,3 +197,22 @@ def test_proxy_x402_and_tradoor_routes_enforce_fail_closed_boundaries() -> None:
     r_read = client.get("/deterministic/tradoor/api/catalog")
     assert r_read.status_code == 200
     assert r_read.json()["status"] == "UNVERIFIED"
+
+    # 6. /deterministic/post MUST block write-RPC smuggling & RPC hosts (CodeRabbit finding #67)
+    r_smuggle = client.post(
+        "/deterministic/post",
+        json={
+            "url": "https://ethereum-rpc.publicnode.com",
+            "json_body": {"jsonrpc": "2.0", "id": 1, "method": "eth_sendRawTransaction", "params": ["0xdead"]},
+        },
+    )
+    assert r_smuggle.status_code == 403
+
+    r_rpc_host = client.post(
+        "/deterministic/post",
+        json={
+            "url": "https://ethereum-rpc.publicnode.com",
+            "json_body": {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []},
+        },
+    )
+    assert r_rpc_host.status_code == 403

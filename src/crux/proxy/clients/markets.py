@@ -25,9 +25,13 @@ async def fetch_hyperliquid_l2_book(coin: str) -> tuple[list[tuple[Decimal, Deci
     )
     if resp.status_code != 200 or not isinstance(resp.data, dict):
         raise RuntimeError(f"Hyperliquid l2Book HTTP {resp.status_code} for {coin}")
-    levels = resp.data.get("levels", [[], []])
-    bids = [(Decimal(str(lvl["px"])), Decimal(str(lvl["sz"]))) for lvl in levels[0]]
-    asks = [(Decimal(str(lvl["px"])), Decimal(str(lvl["sz"]))) for lvl in levels[1]]
+    levels = resp.data.get("levels")
+    if not isinstance(levels, list) or len(levels) < 2 or not levels[0] or not levels[1]:
+        raise RuntimeError(f"Hyperliquid l2Book returned empty/malformed levels for {coin}")
+    bids = [(Decimal(str(lvl["px"])), Decimal(str(lvl["sz"]))) for lvl in levels[0] if isinstance(lvl, dict) and "px" in lvl and "sz" in lvl]
+    asks = [(Decimal(str(lvl["px"])), Decimal(str(lvl["sz"]))) for lvl in levels[1] if isinstance(lvl, dict) and "px" in lvl and "sz" in lvl]
+    if not bids or not asks:
+        raise RuntimeError(f"Hyperliquid l2Book has empty bids/asks for {coin}")
     return bids, asks, resp.content
 
 
@@ -182,10 +186,11 @@ async def fetch_dex_sell_quotes(
                     out_raw = resp.data.get("outAmount")
                     pi_pct = resp.data.get("priceImpactPct")
                     if out_raw is not None:
+                        actual_in_usd = (Decimal(raw_in) / (Decimal(10) ** decimals)) * mid_price_usd
                         out_usd = Decimal(str(out_raw)) / (Decimal(10) ** 6)
                         eff_bps = max(
                             Decimal("0"),
-                            ((usd_notional - out_usd) / usd_notional) * Decimal("10000"),
+                            ((actual_in_usd - out_usd) / actual_in_usd) * Decimal("10000"),
                         ).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN)
                         metrics[f"dex_sell_impact_{label}_bps"] = str(eff_bps)
                         metrics["dex_quote_venue"] = "jupiter_v1"
@@ -220,10 +225,11 @@ async def fetch_dex_sell_quotes(
                     summary = (resp.data.get("data") or {}).get("routeSummary") or {}
                     out_raw = summary.get("amountOut")
                     if out_raw is not None:
+                        actual_in_usd = (Decimal(raw_in) / (Decimal(10) ** decimals)) * mid_price_usd
                         out_usd = Decimal(str(out_raw)) / (Decimal(10) ** usdc_dec)
                         eff_bps = max(
                             Decimal("0"),
-                            ((usd_notional - out_usd) / usd_notional) * Decimal("10000"),
+                            ((actual_in_usd - out_usd) / actual_in_usd) * Decimal("10000"),
                         ).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN)
                         metrics[f"dex_sell_impact_{label}_bps"] = str(eff_bps)
                         metrics["dex_quote_venue"] = f"kyberswap_{kyber_chain}"
@@ -232,8 +238,17 @@ async def fetch_dex_sell_quotes(
     return metrics
 
 
-async def fetch_dexscreener_wash_metrics(token_address: str) -> dict[str, str]:
-    """Inspect live DEX pool liquidity, FDV, and 24h volume-to-liquidity ratio for wash-volume anomalies (Gate V2.4)."""
+_DEXSCREENER_CHAIN_ID: dict[str, str] = {
+    "eip155:1": "ethereum",
+    "eip155:42161": "arbitrum",
+    "eip155:10": "optimism",
+    "eip155:8453": "base",
+    "solana:mainnet-beta": "solana",
+}
+
+
+async def fetch_dexscreener_wash_metrics(token_address: str, *, chain_id: str | None = None) -> dict[str, str]:
+    """Inspect live DEX pool liquidity, FDV, and 24h volume-to-liquidity ratio filtered to the asset's chain (V2.4)."""
     if not token_address or token_address.startswith("native:"):
         return {}
     try:
@@ -245,6 +260,11 @@ async def fetch_dexscreener_wash_metrics(token_address: str) -> dict[str, str]:
         if resp.status_code != 200 or not isinstance(resp.data, dict):
             return {}
         pairs = resp.data.get("pairs") or []
+        if chain_id and chain_id in _DEXSCREENER_CHAIN_ID:
+            target_ds_chain = _DEXSCREENER_CHAIN_ID[chain_id]
+            chain_pairs = [p for p in pairs if str(p.get("chainId", "")).lower() == target_ds_chain]
+            if chain_pairs:
+                pairs = chain_pairs
         if not pairs:
             return {}
         best = max(pairs, key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0.0))
@@ -266,18 +286,22 @@ async def fetch_dexscreener_wash_metrics(token_address: str) -> dict[str, str]:
 
 
 async def fetch_binance_historical_return_bps(symbol: str, *, days: int = 30) -> Decimal | None:
-    """Compute exact Decimal return in basis points over the last `days` closed daily candles on Binance."""
-    sym = symbol.replace("/", "").upper()
-    limit = max(2, min(days + 1, 180))
+    """Compute exact Decimal return in basis points over `days` closed daily candles on Binance."""
+    clean = symbol.strip().upper().replace("/", "")
+    if clean and not clean.endswith(("USDT", "USDC", "BTC", "ETH")):
+        clean = f"{clean}USDT"
+    limit = max(3, min(days + 2, 180))
     resp = await proxy_aware_get(
-        f"https://api.binance.com/api/v3/klines?symbol={sym}&interval=1d&limit={limit}",
+        f"https://api.binance.com/api/v3/klines?symbol={clean}&interval=1d&limit={limit}",
         allow_hosts={"api.binance.com"},
         timeout_s=12.0,
     )
-    if resp.status_code != 200 or not isinstance(resp.data, list) or len(resp.data) < 2:
+    if resp.status_code != 200 or not isinstance(resp.data, list) or len(resp.data) < 3:
         return None
-    open_close = Decimal(str(resp.data[0][4]))
-    latest_close = Decimal(str(resp.data[-1][4]))
+    # Drop the final in-progress daily candle so both endpoints are closed bars
+    closed = resp.data[:-1]
+    open_close = Decimal(str(closed[0][4]))
+    latest_close = Decimal(str(closed[-1][4]))
     if open_close <= 0:
         return None
     ret_bps = ((latest_close - open_close) / open_close) * Decimal("10000")
