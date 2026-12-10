@@ -7,8 +7,7 @@ RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin crux-sandbox \
     && chown -R crux-sandbox:crux-sandbox /app /out
 
 WORKDIR /app
-COPY pyproject.toml ./
-COPY research/00-EXECUTIVE-RECOMMENDATION.md ./research/00-EXECUTIVE-RECOMMENDATION.md
+COPY pyproject.toml README.md ./
 COPY src ./src
 
 RUN pip install --no-cache-dir --upgrade pip \

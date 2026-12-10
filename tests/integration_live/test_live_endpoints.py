@@ -13,17 +13,27 @@ from pathlib import Path
 import pytest
 
 from crux.gates.citation_linter import lint_markdown_output
+from crux.ledger.oracle_templates import evaluate_oracle_template
+from crux.ledger.resolver import _fetch_live_observation
 from crux.llm import load_local_env
+from crux.proxy.clients.narrative import collect_quarantined_narratives
 from crux.ratchet.baselines import (
     fetch_deribit_implied_prob,
     fetch_kalshi_baseline,
     fetch_polymarket_baseline,
 )
 from crux.registry import load_registry
+from crux.schemas.forecast import (
+    GovernanceProposalOracle,
+    PredictionMarketOracle,
+    ProtocolNetRevenueOracle,
+    RelativeReturnOracle,
+)
 from crux.schemas.receipts import EvidenceStatus
 from crux.security.ssrf import safe_http_get
 from crux.verifiers.evm_proxy_admin_audit import _check_safe_multisig, run_evm_proxy_admin_audit
 from crux.verifiers.exit_liquidity_audit import run_exit_liquidity_audit
+from crux.verifiers.github_governance_audit import run_github_governance_audit
 from crux.verifiers.protocol_economics_audit import run_protocol_economics_audit
 from crux.verifiers.solana_mint_authority_audit import run_solana_mint_authority_audit
 
@@ -147,3 +157,110 @@ async def test_live_phase3_polymarket_kalshi_deribit_baselines() -> None:
     kal = await fetch_kalshi_baseline()
     if kal is not None:
         assert Decimal("0.01") <= kal.p_baseline <= Decimal("0.99")
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_live_upgraded_verifiers_dex_quotes_bpf_v3_governance_and_q1_narratives() -> None:
+    """Gate V7.2: Real external proofs for Solana BPF v3, KyberSwap/Jupiter DEX quotes, Snapshot Nakamoto & Discourse."""
+    reg = load_registry(Path("crux-vault"))
+
+    # 1. EVM upgraded fields (onchain_codehash + replay_command + source check)
+    evm_r, _ = await run_evm_proxy_admin_audit(reg["aave"])
+    assert evm_r.status == EvidenceStatus.VERIFIED
+    assert evm_r.extracted_metrics.get("onchain_codehash", "").startswith("0x")
+    assert evm_r.replay_command and evm_r.replay_command.startswith("cast storage")
+
+    # 2. Solana BPF Loader v3 upgrade authority on Jupiter
+    sol_r, _ = await run_solana_mint_authority_audit(reg["jupiter"])
+    assert sol_r.status == EvidenceStatus.VERIFIED
+    assert sol_r.extracted_metrics.get("program_upgrade_authority_active") == "true"
+    assert len(sol_r.extracted_metrics.get("program_upgrade_authority", "")) >= 32
+
+    # 3. Protocol economics live dailyRevenue + coins.llama.fi on-chain FDV on Aave
+    econ_r, _ = await run_protocol_economics_audit(reg["aave"])
+    assert len(econ_r) == 2
+    assert float(econ_r[0].extracted_metrics.get("fdv_usd", "0")) > 100_000_000
+    assert "revenue_30d_usd" in econ_r[1].extracted_metrics
+    assert "revenue_to_fees_pct" in econ_r[1].extracted_metrics
+
+    # 4. Exit liquidity live KyberSwap EVM DEX quote + DexScreener wash check + Hyperliquid funding/OI
+    liq_r, _ = await run_exit_liquidity_audit(reg["aave"], include_dex_quotes=True)
+    assert liq_r.status == EvidenceStatus.VERIFIED
+    assert "dex_sell_impact_50k_bps" in liq_r.extracted_metrics
+    assert "dex_vol_to_liquidity_ratio" in liq_r.extracted_metrics
+    assert "hl_funding_8h_bps" in liq_r.extracted_metrics
+
+    # 5. Governance live Snapshot voter concentration + Discourse .json + Q1 quarantined narratives
+    gov_r, _ = await run_github_governance_audit(reg["aave"])
+    snap_r = next((r for r in gov_r if r.source_id.startswith("snapshot_graphql:")), None)
+    assert snap_r is not None and snap_r.status == EvidenceStatus.VERIFIED
+    assert "discourse_recent_topics" in snap_r.extracted_metrics
+    assert int(snap_r.extracted_metrics.get("recent_proposals_checked", "0")) >= 1
+    assert "snapshot_top3_voter_pct" in snap_r.extracted_metrics
+    assert "snapshot_nakamoto_coeff" in snap_r.extracted_metrics
+
+    narratives = await collect_quarantined_narratives(reg["aave"])
+    assert len(narratives) >= 1
+    assert all(n.trust_label == "UNTRUSTED_NARRATIVE" for n in narratives)
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_live_all_oracle_resolvers_no_stubs() -> None:
+    """Gate V4.2 & V7.2: Live verification of RelativeReturn, ProtocolNetRevenue, Snapshot Governance, and Kalshi resolvers."""
+    vault = Path("crux-vault")
+
+    # 1. RelativeReturnOracle via live Binance 30d daily candles
+    rel_tmpl = RelativeReturnOracle(asset_symbol="ETH/USDT", benchmark_symbol="BTC/USDT", operator=">=", excess_return_bps="-5000")
+    rel_obs, rel_rcpt, _ = await _fetch_live_observation(rel_tmpl, protocol_slug="aave", vault_dir=vault)
+    assert rel_obs is not None and rel_rcpt is not None and rel_rcpt.status == EvidenceStatus.VERIFIED
+    assert evaluate_oracle_template(rel_tmpl, rel_obs) in (0, 1)
+
+    # 2. ProtocolNetRevenueOracle via live DefiLlama dailyRevenue / dailyFees (zero hardcoded '1'!)
+    rev_tmpl = ProtocolNetRevenueOracle(defillama_slug="aave", window_days=30, operator=">=", threshold_ratio="0.05")
+    rev_obs, rev_rcpt, _ = await _fetch_live_observation(rev_tmpl, protocol_slug="aave", vault_dir=vault)
+    assert rev_obs is not None and "revenue_usd" in rev_obs and "incentives_or_unlocks_usd" not in rev_obs
+    assert rev_rcpt is not None and rev_rcpt.status == EvidenceStatus.VERIFIED
+    assert evaluate_oracle_template(rev_tmpl, rev_obs) in (0, 1)
+
+    # 3. PredictionMarketOracle (Kalshi settled market live resolution)
+    k_list = await safe_http_get(
+        "https://api.elections.kalshi.com/trade-api/v2/markets?status=settled&limit=5",
+        allow_hosts={"api.elections.kalshi.com"},
+    )
+    assert k_list.status_code == 200, f"Kalshi list HTTP {k_list.status_code}"
+    mkts = [
+        m
+        for m in (k_list.json().get("markets") or [])
+        if str(m.get("result", "")).lower() in {"yes", "no"}
+        and str(m.get("status", "")).lower() in {"settled", "finalized", "determined"}
+    ]
+    assert len(mkts) >= 1, "Expected at least one settled Kalshi market with yes/no result"
+    k_tmpl = PredictionMarketOracle(venue="kalshi", market_id=mkts[0]["ticker"], expected_outcome="YES")
+    k_obs, k_rcpt, k_note = await _fetch_live_observation(k_tmpl, protocol_slug="aave", vault_dir=vault)
+    assert k_obs is not None and k_rcpt is not None and k_rcpt.status == EvidenceStatus.VERIFIED, f"Kalshi failed: {k_note}"
+    assert evaluate_oracle_template(k_tmpl, k_obs) in (0, 1)
+
+    # 4. GovernanceProposalOracle (Snapshot closed proposal live resolution on aavedao.eth)
+    from crux.security.ssrf import safe_http_post
+
+    p_resp = await safe_http_post(
+        "https://hub.snapshot.org/graphql",
+        allow_hosts={"hub.snapshot.org"},
+        json_body={
+            "query": 'query { proposals(first: 1, where: {space: "aavedao.eth", state: "closed"}, orderBy: "created", orderDirection: desc) { id } }'
+        },
+    )
+    assert p_resp.status_code == 200
+    props = (p_resp.json().get("data") or {}).get("proposals") or []
+    assert len(props) >= 1, "Expected at least one closed proposal in aavedao.eth"
+    g_tmpl = GovernanceProposalOracle(
+        platform="snapshot",
+        space_or_governor="aavedao.eth",
+        proposal_id=props[0]["id"],
+        expected_state="PASSED",
+    )
+    g_obs, g_rcpt, _ = await _fetch_live_observation(g_tmpl, protocol_slug="aave", vault_dir=vault)
+    assert g_obs is not None and g_rcpt is not None and g_rcpt.status == EvidenceStatus.VERIFIED
+    assert evaluate_oracle_template(g_tmpl, g_obs) in (0, 1)

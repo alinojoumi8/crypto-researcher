@@ -62,14 +62,14 @@ class X402SpendGuard:
         self._wallet_remaining = disposable_wallet_balance_usd
         self._daily_spent: dict[str, Decimal] = {}
 
-    def authorize_payment(
+    def validate_policy(
         self,
         *,
         url: str,
         demanded_usd: Decimal | str,
         now: datetime | None = None,
-    ) -> X402Authorization:
-        """Validate vendor allow-list and hard per-call/daily/wallet ceilings before any signing."""
+    ) -> tuple[str, Decimal, str, Decimal, datetime]:
+        """Non-mutating policy check validating HTTPS, vendor allow-list, and spend ceilings."""
         parsed = urlparse(url)
         if parsed.scheme != "https":
             raise X402PolicyError(f"x402 requires HTTPS; rejected {parsed.scheme!r}")
@@ -94,7 +94,17 @@ class X402SpendGuard:
             raise X402PolicyError(
                 f"x402 disposable wallet cap exhausted: requested ${amt}, remaining ${self._wallet_remaining}"
             )
+        return host, amt, day_key, spent_today, ts
 
+    def authorize_payment(
+        self,
+        *,
+        url: str,
+        demanded_usd: Decimal | str,
+        now: datetime | None = None,
+    ) -> X402Authorization:
+        """Validate vendor allow-list and hard per-call/daily/wallet ceilings, then debit spend caps."""
+        host, amt, day_key, spent_today, ts = self.validate_policy(url=url, demanded_usd=demanded_usd, now=now)
         self._daily_spent[day_key] = spent_today + amt
         self._wallet_remaining -= amt
         return X402Authorization(

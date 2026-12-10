@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from collections import deque
 from contextlib import asynccontextmanager
@@ -18,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ..agents.crux_court import run_crux_court
 from ..cli import _run_audit_async
 from ..daemon.filter_pipeline import MaterialityFilterPipeline
-from ..daemon.watchers import run_watch_cycle
+from ..daemon.watchers import execute_watch_sweep_with_actions
 from ..gates.citation_linter import lint_markdown_output
 from ..ledger.resolver import resolve_open_predictions
 from ..ledger.scoring import ResolvedForecast, compute_calibration_report
@@ -32,10 +33,14 @@ from ..ratchet.baselines import (
 from ..ratchet.contagion_graph import ContagionGraph
 from ..ratchet.shadow_runner import ShadowRatchetStore, draft_meta_postmortem_pr
 from ..ratchet.simulator import run_mechanism_stress_simulation
+from ..ratchet.stats_gate import evaluate_candidate_promotion
 from ..registry import ProtocolEntry, append_protocol_to_registry, load_registry
+from ..schemas.discrepancy import DiscrepancyRecord
 from ..schemas.identity import build_tradoor_deep_link
 from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
+from ..security.mcp_pin import inspect_mcp_lock_status
 from ..security.prior_masker import mask_user_query
+from ..security.quarantine import QuarantinedNarrative
 from ..storage.bitemporal import BiTemporalStore
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -66,6 +71,7 @@ class WatchdogToggleRequest(BaseModel):
     enabled: bool
     interval_sec: int = Field(default=300, ge=30, le=86400)
     slugs: list[str] | None = None
+    notify: bool = True
 
 
 class RatchetProposeRequest(BaseModel):
@@ -83,19 +89,23 @@ class WatchdogLoopController:
         self.running: bool = False
         self.interval_sec: int = 300
         self.slugs: list[str] | None = None
+        self.notify: bool = True
         self.cycles_completed: int = 0
         self.last_run_utc: str | None = None
         self.last_error: str | None = None
-        self.last_summary: dict[str, int] = {
+        self.last_summary: dict[str, Any] = {
             "protocols": 0,
             "seeded_claims": 0,
             "events_generated": 0,
             "admitted": 0,
+            "patches_committed": 0,
+            "alerts_sent": 0,
+            "btc_delta_pct": None,
         }
         self._task: asyncio.Task[None] | None = None
         self._cycle_feed: deque[dict[str, Any]] = deque(maxlen=25)
 
-    def record_cycle(self, summary: dict[str, int], *, source: str, slugs: list[str] | None = None) -> None:
+    def record_cycle(self, summary: dict[str, Any], *, source: str, slugs: list[str] | None = None) -> None:
         now_iso = datetime.now(timezone.utc).isoformat()
         self.cycles_completed += 1
         self.last_run_utc = now_iso
@@ -113,7 +123,8 @@ class WatchdogLoopController:
                 "disposition": "WATCH_SWEEP",
                 "detail": (
                     f"protocols={summary.get('protocols', 0)} · seeded={summary.get('seeded_claims', 0)} · "
-                    f"events={summary.get('events_generated', 0)} · admitted={summary.get('admitted', 0)}"
+                    f"events={summary.get('events_generated', 0)} · admitted={summary.get('admitted', 0)} · "
+                    f"patches={summary.get('patches_committed', 0)} · alerts={summary.get('alerts_sent', 0)}"
                 ),
                 "receipt_id": None,
                 "timestamp_utc": now_iso,
@@ -126,17 +137,22 @@ class WatchdogLoopController:
                 try:
                     store = BiTemporalStore(self.db_path)
                     pipe = MaterialityFilterPipeline(store)
-                    outcomes = await run_watch_cycle(
+                    res = await execute_watch_sweep_with_actions(
                         store=store,
                         pipeline=pipe,
                         vault_dir=self.vault_dir,
                         slugs=self.slugs,
+                        llm_patch=False,
+                        dry_run=not self.notify,
                     )
-                    summary = {
-                        "protocols": len(outcomes),
-                        "seeded_claims": sum(o.seeded_claims for o in outcomes),
-                        "events_generated": sum(o.events_generated for o in outcomes),
-                        "admitted": sum(len(o.admitted_events) for o in outcomes),
+                    summary: dict[str, Any] = {
+                        "protocols": res.protocols,
+                        "seeded_claims": res.seeded_claims,
+                        "events_generated": res.events_generated,
+                        "admitted": res.admitted,
+                        "patches_committed": res.patches_committed,
+                        "alerts_sent": res.alerts_sent,
+                        "btc_delta_pct": res.btc_delta_pct,
                     }
                     self.record_cycle(summary, source="daemon_loop", slugs=self.slugs)
                 except asyncio.CancelledError:
@@ -161,9 +177,10 @@ class WatchdogLoopController:
         except asyncio.CancelledError:
             return
 
-    async def start(self, *, interval_sec: int = 300, slugs: list[str] | None = None) -> None:
+    async def start(self, *, interval_sec: int = 300, slugs: list[str] | None = None, notify: bool = True) -> None:
         self.interval_sec = interval_sec
         self.slugs = slugs
+        self.notify = notify
         if self.running and self._task and not self._task.done():
             await self.stop()
         self.running = True
@@ -335,7 +352,12 @@ def create_dashboard_app(
                 "brier_baseline": str(cal.brier_baseline),
                 "bss": str(cal.brier_skill_score),
                 "ece": str(cal.ece_10bin),
+                "murphy_reliability": str(cal.murphy_reliability),
+                "murphy_resolution": str(cal.murphy_resolution),
+                "murphy_uncertainty": str(cal.murphy_uncertainty),
             },
+            "budget": store.get_daily_budget(),
+            "mcp_lock": inspect_mcp_lock_status(),
             "watchdog": {
                 "total_events": tel.total_events,
                 "filtered_zero_llm": tel.filtered_zero_llm,
@@ -508,8 +530,15 @@ def create_dashboard_app(
     @app.get("/api/ledger")
     async def api_ledger() -> dict[str, Any]:
         ledger = HashChainLedger(ledger_path)
-        commits, resolutions = ledger.list_commits_and_resolutions()
-        return {"intact": True, "commits": list(reversed(commits))[:40], "resolutions": resolutions}
+        try:
+            commits, resolutions = ledger.list_commits_and_resolutions()
+            return {"intact": True, "commits": list(reversed(commits))[:40], "resolutions": resolutions}
+        except LedgerTamperError as exc:
+            return {"intact": False, "error": str(exc), "commits": [], "resolutions": []}
+
+    @app.get("/api/mcp-status")
+    async def api_mcp_status() -> dict[str, Any]:
+        return inspect_mcp_lock_status()
 
     @app.get("/api/baselines")
     async def api_baselines(query: str = Query("bitcoin"), currency: str = Query("BTC")) -> list[dict[str, Any]]:
@@ -564,20 +593,96 @@ def create_dashboard_app(
         if slug not in reg:
             raise HTTPException(status_code=404, detail=f"Unknown protocol: {slug}")
         entry = reg[slug]
+        proto_dir = vault_dir / "protocols" / slug
         rcpts = _load_protocol_receipts(vault_dir, slug)
         if not rcpts:
-            _, rcpts, _, _ = await _run_audit_async(entry, vault_dir=vault_dir, ledger_path=ledger_path, raw_query=None, commit_forecast=False)
+            _, rcpts, _, _ = await _run_audit_async(
+                entry,
+                vault_dir=vault_dir,
+                ledger_path=ledger_path,
+                raw_query=None,
+                commit_forecast=False,
+            )
+
+        # Deduplicate keeping the newest VERIFIED receipt per (verifier_name, source_id)
+        latest_by_source: dict[tuple[str, str], EvidenceReceipt] = {}
+        for r in rcpts:
+            key = (r.verifier_name, r.source_id)
+            prev = latest_by_source.get(key)
+            if prev is None or (prev.status != EvidenceStatus.VERIFIED and r.status == EvidenceStatus.VERIFIED):
+                latest_by_source[key] = r
+        selected_rcpts = list(latest_by_source.values())
+        selected_ids = {r.receipt_id for r in selected_rcpts}
+
+        # Load persisted discrepancies.jsonl matching selected receipts & narratives.json if present
+        discs: list[DiscrepancyRecord] = []
+        disc_file = proto_dir / "discrepancies.jsonl"
+        if disc_file.exists():
+            for line in disc_file.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    try:
+                        d_obj = DiscrepancyRecord.model_validate_json(line)
+                        if not d_obj.receipt_ids or any(rid in selected_ids for rid in d_obj.receipt_ids):
+                            discs.append(d_obj)
+                    except Exception:
+                        continue
+        narratives: list[QuarantinedNarrative] = []
+        narr_file = proto_dir / "narratives.json"
+        if narr_file.exists():
+            try:
+                narratives = [
+                    QuarantinedNarrative.model_validate(item)
+                    for item in json.loads(narr_file.read_text(encoding="utf-8"))
+                ]
+            except Exception:
+                narratives = []
+
         masked = mask_user_query(protocol_slug=slug, canonical_asset=entry.to_canonical_asset())
-        res = await run_crux_court(entry=entry, masked=masked, receipts=rcpts[:8], discrepancies=[])
-        (vault_dir / "protocols" / slug / "court_verdict.md").write_text(res.full_report_markdown, encoding="utf-8")
+        res = await run_crux_court(
+            entry=entry,
+            masked=masked,
+            receipts=selected_rcpts,
+            discrepancies=discs,
+            narratives=narratives,
+        )
+        # Gate D2 fail-closed: only persist court_verdict.md, contract JSON & hash-chained ledger commit on D2 pass
+        ledger_committed = False
+        if res.passed_gate_d2:
+            (proto_dir / "court_verdict.md").write_text(res.full_report_markdown, encoding="utf-8")
+            if res.forecast_contract is not None:
+                cdir = proto_dir / "contracts"
+                cdir.mkdir(parents=True, exist_ok=True)
+                (cdir / f"{res.forecast_contract.contract_id}.json").write_text(
+                    res.forecast_contract.model_dump_json(indent=2),
+                    encoding="utf-8",
+                )
+                ledger = HashChainLedger(ledger_path)
+                ledger.commit_contract(res.forecast_contract)
+                ledger_committed = True
+                try:
+                    shadow = ShadowRatchetStore(shadow_db_path)
+                    for pred in res.forecast_contract.predictions:
+                        shadow.record_live_shadow_forecast_for_active_candidates(
+                            forecast_key=f"{res.forecast_contract.contract_id}:{pred.pred_id}",
+                            protocol_slug=slug,
+                            observed_at_utc=res.forecast_contract.created_at_utc,
+                            p_champion=pred.p_model,
+                            p_baseline=pred.p_baseline,
+                        )
+                except Exception:
+                    pass
         return {
             "status": "ok",
             "blue_d1": res.blue.passed_gate_d1,
             "red_d1": res.red.passed_gate_d1,
             "judge_model": res.judge_model,
             "judge_d2": res.passed_gate_d2,
+            "ledger_committed": ledger_committed,
             "elapsed_sec": res.elapsed_sec,
             "estimated_cost_usd": res.estimated_cost_usd,
+            "quant_calc_id": res.quant_calc_receipt.calc_receipt_id if res.quant_calc_receipt else None,
+            "contract_id": res.forecast_contract.contract_id if res.forecast_contract else None,
+            "cruxes_count": len(res.unresolved_cruxes),
         }
 
     @app.post("/api/protocols")
@@ -643,7 +748,7 @@ def create_dashboard_app(
     @app.post("/api/actions/watchdog/toggle")
     async def api_watchdog_toggle(req: WatchdogToggleRequest) -> dict[str, Any]:
         if req.enabled:
-            await watchdog_ctrl.start(interval_sec=req.interval_sec, slugs=req.slugs)
+            await watchdog_ctrl.start(interval_sec=req.interval_sec, slugs=req.slugs, notify=req.notify)
         else:
             await watchdog_ctrl.stop()
         store = BiTemporalStore(db_path)
@@ -736,17 +841,57 @@ def create_dashboard_app(
             "excerpt": excerpt,
         }
 
+    @app.post("/api/actions/ratchet/evaluate/{candidate_id}")
+    async def api_ratchet_evaluate(candidate_id: str) -> dict[str, Any]:
+        ratchet = ShadowRatchetStore(shadow_db_path)
+        try:
+            cand = ratchet.get_candidate(candidate_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        pairs = ratchet.get_resolved_pairs(cand.candidate_id)
+        dec = evaluate_candidate_promotion(
+            candidate_id=cand.candidate_id,
+            pairs=pairs,
+            n_trials_cumulative=ratchet.get_cumulative_n_trials(),
+        )
+        return {
+            "status": "ok",
+            "candidate_id": dec.candidate_id,
+            "approved_for_human_pr": dec.approved_for_human_pr,
+            "n_resolved": dec.n_resolved,
+            "n_trials_cumulative": dec.n_trials_cumulative,
+            "kish_n_eff": str(dec.challenger_report.kish_n_eff),
+            "challenger_bss": str(dec.challenger_report.brier_skill_score),
+            "champion_bss": str(dec.champion_report.brier_skill_score),
+            "challenger_ece": str(dec.challenger_report.ece_10bin),
+            "dsr_probability": dec.dsr_probability,
+            "blocking_reasons": dec.blocking_reasons,
+        }
+
     @app.post("/api/actions/watch-once")
-    async def api_watch_once(slugs: str | None = Query(None)) -> dict[str, Any]:
+    async def api_watch_once(
+        slugs: str | None = Query(None),
+        dry_run: bool = Query(False),
+    ) -> dict[str, Any]:
         store = BiTemporalStore(db_path)
         pipe = MaterialityFilterPipeline(store)
         s_list = [s.strip() for s in slugs.split(",") if s.strip()] if slugs else None
-        outcomes = await run_watch_cycle(store=store, pipeline=pipe, vault_dir=vault_dir, slugs=s_list)
-        summary = {
-            "protocols": len(outcomes),
-            "seeded_claims": sum(o.seeded_claims for o in outcomes),
-            "events_generated": sum(o.events_generated for o in outcomes),
-            "admitted": sum(len(o.admitted_events) for o in outcomes),
+        res = await execute_watch_sweep_with_actions(
+            store=store,
+            pipeline=pipe,
+            vault_dir=vault_dir,
+            slugs=s_list,
+            llm_patch=False,
+            dry_run=dry_run,
+        )
+        summary: dict[str, Any] = {
+            "protocols": res.protocols,
+            "seeded_claims": res.seeded_claims,
+            "events_generated": res.events_generated,
+            "admitted": res.admitted,
+            "patches_committed": res.patches_committed,
+            "alerts_sent": res.alerts_sent,
+            "btc_delta_pct": res.btc_delta_pct,
         }
         watchdog_ctrl.record_cycle(summary, source="manual_sweep", slugs=s_list)
         return summary

@@ -6,9 +6,9 @@ build-backend = "hatchling.build"
 name = "crux-researcher"
 version = "0.1.0"
 description = "Crux v2 — Verifiable autonomous crypto forensic researcher, 24/7 watchlist watchdog, and unconditionally calibrated forecasting OS."
-readme = "research/00-EXECUTIVE-RECOMMENDATION.md"
+readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.9.0",
     "typer>=0.12.0",

@@ -22,7 +22,13 @@ from typing import Any
 import httpx
 
 from ..registry import load_registry
+from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 from ..security.ssrf import safe_http_get
+from .evm_proxy_admin_audit import run_evm_proxy_admin_audit
+from .exit_liquidity_audit import run_exit_liquidity_audit
+from .github_governance_audit import run_github_governance_audit
+from .protocol_economics_audit import run_protocol_economics_audit
+from .solana_mint_authority_audit import run_solana_mint_authority_audit
 
 FORBIDDEN_SECRET_ENV_VARS = (
     "VENICE_API_KEY",
@@ -37,9 +43,18 @@ FORBIDDEN_SECRET_ENV_VARS = (
     "SAFE_API_KEY",
     "ENVIO_HYPERSYNC_TOKEN",
     "GITHUB_TOKEN",
+    "NEYNAR_API_KEY",
+    "TALLY_API_KEY",
     "LITELLM_MASTER_KEY",
+    "LITELLM_VIRTUAL_KEY",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "OPENROUTER_API_KEY",
     "TELEGRAM_BOT_TOKEN",
     "DISCORD_WEBHOOK_URL",
+    "CRUX_X402_SIGNER_ENABLED",
+    "TRADOOR_SIDECAR_URL",
 )
 
 
@@ -71,7 +86,11 @@ def run_sandbox_self_test(*, proxy_url: str, vault_dir: Path, out_dir: Path) -> 
 
     # 1. Zero secret env vars leaked into sandbox container
     leaked_keys = [k for k in FORBIDDEN_SECRET_ENV_VARS if os.getenv(k)]
-    checks["zero_secret_env_vars"] = {"passed": len(leaked_keys) == 0, "leaked_keys": leaked_keys}
+    checks["zero_secret_env_vars"] = {
+        "passed": len(leaked_keys) == 0,
+        "checked_count": len(FORBIDDEN_SECRET_ENV_VARS),
+        "leaked_keys": leaked_keys,
+    }
 
     # 2. Vault (:ro) and root filesystem (/app) are physically read-only; /out is writable
     vault_ro = _check_readonly_dir(vault_dir)
@@ -163,9 +182,79 @@ def run_sandbox_self_test(*, proxy_url: str, vault_dir: Path, out_dir: Path) -> 
     return report
 
 
+async def run_sandbox_protocol_audit(
+    *,
+    slug: str,
+    proxy_url: str,
+    vault_dir: Path,
+    out_dir: Path,
+) -> dict[str, Any]:
+    """Execute ALL deterministic verifiers for `slug` strictly inside the air-gapped sandbox via data-proxy."""
+    os.environ["CRUX_SANDBOX_MODE"] = "1"
+    os.environ["CRUX_PROXY_URL"] = proxy_url.rstrip("/")
+
+    leaked = [k for k in FORBIDDEN_SECRET_ENV_VARS if os.getenv(k)]
+    if leaked:
+        raise RuntimeError(f"Sandbox secret isolation violated: leaked env vars {leaked}")
+
+    reg = load_registry(vault_dir)
+    if slug not in reg:
+        raise KeyError(f"Unknown protocol slug in read-only vault: {slug!r}")
+    entry = reg[slug]
+
+    receipts: list[EvidenceReceipt] = []
+    discrepancies = []
+
+    if entry.chain_id.startswith("solana:"):
+        r_s, d_s = await run_solana_mint_authority_audit(entry)
+        receipts.append(r_s)
+        discrepancies.extend(d_s)
+    else:
+        r_e, d_e = await run_evm_proxy_admin_audit(entry)
+        receipts.append(r_e)
+        discrepancies.extend(d_e)
+
+    r_ec, d_ec = await run_protocol_economics_audit(entry)
+    receipts.extend(r_ec)
+    discrepancies.extend(d_ec)
+
+    r_lq, d_lq = await run_exit_liquidity_audit(entry)
+    receipts.append(r_lq)
+    discrepancies.extend(d_lq)
+
+    r_gh, d_gh = await run_github_governance_audit(entry)
+    receipts.extend(r_gh)
+    discrepancies.extend(d_gh)
+
+    proto_out = out_dir / slug
+    rcpt_out = proto_out / "receipts"
+    rcpt_out.mkdir(parents=True, exist_ok=True)
+    for r in receipts:
+        (rcpt_out / f"{r.receipt_id}.json").write_text(r.model_dump_json(indent=2), encoding="utf-8")
+
+    disc_lines = [d.model_dump_json() for d in discrepancies]
+    (proto_out / "discrepancies.jsonl").write_text("\n".join(disc_lines) + ("\n" if disc_lines else ""), encoding="utf-8")
+
+    summary = {
+        "status": "ok",
+        "sandbox_mode": os.getenv("CRUX_SANDBOX_MODE"),
+        "proxy_url": proxy_url.rstrip("/"),
+        "protocol_slug": slug,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "receipts_total": len(receipts),
+        "receipts_verified": sum(1 for r in receipts if r.status == EvidenceStatus.VERIFIED),
+        "discrepancies_count": len(discrepancies),
+        "receipt_ids": [r.receipt_id for r in receipts],
+        "out_dir": str(proto_out),
+    }
+    (proto_out / "audit_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Crux Air-Gapped Sandbox Runner")
     parser.add_argument("--self-test", action="store_true", help="Run Gate V3.1/V3.3 container isolation self-test")
+    parser.add_argument("--audit", metavar="SLUG", help="Execute live deterministic verifiers for SLUG strictly via data-proxy")
     parser.add_argument("--proxy-url", default=os.getenv("CRUX_PROXY_URL", "http://data-proxy:8787"))
     parser.add_argument("--vault-dir", default=os.getenv("CRUX_VAULT_DIR", "/vault"))
     parser.add_argument("--out-dir", default=os.getenv("CRUX_OUT_DIR", "/out"))
@@ -179,6 +268,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(report, indent=2))
         return 0 if report["all_passed"] else 1
+
+    if args.audit:
+        summary = asyncio.run(
+            run_sandbox_protocol_audit(
+                slug=args.audit,
+                proxy_url=args.proxy_url,
+                vault_dir=Path(args.vault_dir),
+                out_dir=Path(args.out_dir),
+            )
+        )
+        print(json.dumps(summary, indent=2))
+        return 0 if summary["receipts_verified"] > 0 else 1
 
     reg = load_registry(Path(args.vault_dir))
     print(json.dumps({"status": "ready", "protocols_loaded": len(reg), "proxy_url": args.proxy_url}))

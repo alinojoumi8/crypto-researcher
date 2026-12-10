@@ -18,7 +18,8 @@ protocols:
     defillama_slug: "aave"
     coingecko_id: "aave"
     github_repo: "aave-dao/aave-v3-origin"
-    snapshot_space: "aave.eth"
+    snapshot_space: "aavedao.eth"
+    discourse_url: "https://governance.aave.com"
     tradoor_market: "binance-perp:AAVEUSDT"
     cex_symbol: "AAVE/USDT"
     expected_decimals: 18
@@ -34,6 +35,7 @@ protocols:
     coingecko_id: "uniswap"
     github_repo: "Uniswap/v4-core"
     snapshot_space: "uniswapgovernance.eth"
+    discourse_url: "https://gov.uniswap.org"
     tradoor_market: "binance-perp:UNIUSDT"
     cex_symbol: "UNI/USDT"
     expected_decimals: 18
@@ -52,6 +54,7 @@ protocols:
     coingecko_id: "lido-dao"
     github_repo: "lidofinance/core"
     snapshot_space: "lido-snapshot.eth"
+    discourse_url: "https://research.lido.fi"
     tradoor_market: "binance-perp:LDOUSDT"
     cex_symbol: "LDO/USDT"
     expected_decimals: 18
@@ -87,6 +90,7 @@ protocols:
     coingecko_id: "arbitrum"
     github_repo: "OffchainLabs/nitro"
     snapshot_space: "arbitrumfoundation.eth"
+    discourse_url: "https://forum.arbitrum.foundation"
     tradoor_market: "binance-perp:ARBUSDT"
     cex_symbol: "ARB/USDT"
     expected_decimals: 18
@@ -118,6 +122,7 @@ protocols:
     chain_id: "solana:mainnet-beta"
     token_address: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
     proxy_contracts: []
+    solana_program_id: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
     defillama_slug: "jupiter"
     coingecko_id: "jupiter-exchange-solana"
     github_repo: "jup-ag/jupiter-quote-api-node"
@@ -149,6 +154,7 @@ protocols:
     chain_id: "solana:mainnet-beta"
     token_address: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS"
     proxy_contracts: []
+    solana_program_id: "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"
     defillama_slug: "kamino"
     coingecko_id: "kamino"
     github_repo: "Kamino-Finance/klend"
@@ -270,6 +276,7 @@ protocols:
     coingecko_id: "maker"
     github_repo: "makerdao/dss"
     snapshot_space: null
+    discourse_url: "https://forum.sky.money"
     tradoor_market: "binance-perp:MKRUSDT"
     cex_symbol: "MKR/USDT"
     expected_decimals: 18
@@ -285,6 +292,7 @@ protocols:
     coingecko_id: "compound-governance-token"
     github_repo: "compound-finance/comet"
     snapshot_space: "comp-vote.eth"
+    discourse_url: "https://www.comp.xyz"
     tradoor_market: "binance-perp:COMPUSDT"
     cex_symbol: "COMP/USDT"
     expected_decimals: 18
@@ -407,6 +415,7 @@ protocols:
     coingecko_id: "balancer"
     github_repo: "balancer/balancer-v3-monorepo"
     snapshot_space: "balancer.eth"
+    discourse_url: "https://forum.balancer.fi"
     tradoor_market: "binance-perp:BALUSDT"
     cex_symbol: "BAL/USDT"
     expected_decimals: 18
@@ -453,6 +462,7 @@ protocols:
     coingecko_id: "optimism"
     github_repo: "ethereum-optimism/optimism"
     snapshot_space: "opcollective.eth"
+    discourse_url: "https://gov.optimism.io"
     tradoor_market: "binance-perp:OPUSDT"
     cex_symbol: "OP/USDT"
     expected_decimals: 18
@@ -528,6 +538,7 @@ protocols:
     coingecko_id: "cow-protocol"
     github_repo: "cowprotocol/services"
     snapshot_space: "cow.eth"
+    discourse_url: "https://forum.cow.fi"
     tradoor_market: "binance-perp:COWUSDT"
     cex_symbol: "COW/USDT"
     expected_decimals: 18
@@ -558,6 +569,7 @@ protocols:
     coingecko_id: "ethereum-name-service"
     github_repo: "ensdomains/ens-contracts"
     snapshot_space: "ens.eth"
+    discourse_url: "https://discuss.ens.domains"
     tradoor_market: "binance-perp:ENSUSDT"
     cex_symbol: "ENS/USDT"
     expected_decimals: 18
@@ -570,6 +582,7 @@ protocols:
     chain_id: "solana:mainnet-beta"
     token_address: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"
     proxy_contracts: []
+    solana_program_id: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
     defillama_slug: "raydium"
     coingecko_id: "raydium"
     github_repo: "raydium-io/raydium-clmm"
@@ -585,6 +598,7 @@ protocols:
     chain_id: "solana:mainnet-beta"
     token_address: "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7"
     proxy_contracts: []
+    solana_program_id: "dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH"
     defillama_slug: "drift"
     coingecko_id: "drift-protocol"
     github_repo: "drift-labs/protocol-v2"
@@ -600,6 +614,7 @@ protocols:
     chain_id: "solana:mainnet-beta"
     token_address: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE"
     proxy_contracts: []
+    solana_program_id: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
     defillama_slug: "orca"
     coingecko_id: "orca"
     github_repo: "orca-so/whirlpools"
@@ -630,6 +645,7 @@ protocols:
     chain_id: "solana:mainnet-beta"
     token_address: "MNDEFzGvMt87ueuHvVU9VcTqsAP5b3fTGPsHuuPA5ey"
     proxy_contracts: []
+    solana_program_id: "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD"
     defillama_slug: "marinade"
     coingecko_id: "marinade"
     github_repo: "marinade-finance/liquid-staking-program"

@@ -1,28 +1,34 @@
-"""Blind 1-Pass Red/Blue Crux Court with FinCom Disagree-or-Commit & Cross-Model Judge (CRUX-14, Gate V4.1).
+"""Blind 1-Pass Red/Blue Crux Court with FinCom Stage-2 Quant Supplement & Cross-Model Judge (CRUX-14, Gate V4.1).
 
 Pipeline:
   Frozen EvidenceReceipts -> Blind Parallel Blue & Red Benches (DeepSeek uncensored, ZERO cross-talk)
   -> Gate D1 Pre-Judge Linter (hard-drops uncited/drifted lines)
+  -> Stage 2 FinCom Deterministic Quant Supplement (max 1 pass: exact-Decimal 4-regime stress CalcReceipt)
   -> Cross-Model Judge (GLM-5.3 distinct vendor family, FinCom Disagree-or-Commit)
-  -> Gate D2 Universal Output Linter -> court_verdict.md
+  -> Gate D2 Universal Output Linter -> court_verdict.md + typed CruxForecastContract (with UnresolvedCruxes)
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from ..gates.citation_linter import LintResult, lint_markdown_output
-from ..llm import chat_completion, load_local_env
+from ..ledger.forecast_builder import build_forecast_contract
+from ..llm import chat_completion, estimate_llm_cost_usd, load_local_env
+from ..ratchet.simulator import StressScenarioResult, run_mechanism_stress_simulation
 from ..registry import ProtocolEntry
 from ..schemas.discrepancy import DiscrepancyRecord
+from ..schemas.forecast import CruxForecastContract, UnresolvedCrux
 from ..schemas.identity import build_tradoor_deep_link
-from ..schemas.receipts import EvidenceReceipt
+from ..schemas.receipts import CalcReceipt, EvidenceReceipt
 from ..security.doom_loop import DoomLoopBreaker
 from ..security.prior_masker import MaskedQuery
 from ..security.quarantine import QuarantinedNarrative
@@ -82,6 +88,9 @@ class CruxCourtResult:
     total_completion_tokens: int
     estimated_cost_usd: float
     judge_lint: LintResult
+    quant_calc_receipt: CalcReceipt | None = None
+    unresolved_cruxes: list[UnresolvedCrux] = ()  # type: ignore[assignment]
+    forecast_contract: CruxForecastContract | None = None
 
 
 def _strip_think(text: str) -> str:
@@ -93,6 +102,37 @@ def _hard_drop_violating_lines(markdown: str, lint: LintResult) -> tuple[str, in
     bad_lines = {v.line_no for v in lint.violations}
     kept = [line for idx, line in enumerate(markdown.splitlines(), start=1) if idx not in bad_lines]
     return "\n".join(kept).strip(), len(bad_lines)
+
+
+def _extract_unresolved_cruxes(verdict_md: str, blue_md: str, red_md: str) -> list[UnresolvedCrux]:
+    """Deterministically parse bulleted empirical cruxes from the Judge's Disagree-or-Commit section."""
+    cruxes: list[UnresolvedCrux] = []
+    in_section = False
+    blue_summary = " ".join(line.strip("-* ") for line in blue_md.splitlines() if line.strip() and not line.startswith("#"))[:260] or "Receipt-backed upside mechanism."
+    red_summary = " ".join(line.strip("-* ") for line in red_md.splitlines() if line.strip() and not line.startswith("#"))[:260] or "Receipt-backed structural risk."
+
+    for line in verdict_md.splitlines():
+        s = line.strip()
+        if s.lower().startswith("### unresolved empirical cruxes"):
+            in_section = True
+            continue
+        if in_section and s.startswith("### "):
+            break
+        if in_section and s.startswith(("-", "*")):
+            bullet = s.lstrip("-* ").strip()
+            if len(bullet) >= 8:
+                cruxes.append(
+                    UnresolvedCrux(
+                        crux_id=f"CRUX-{len(cruxes) + 1}",
+                        empirical_variable=bullet[:195],
+                        bull_mechanism_cited=blue_summary,
+                        bear_mechanism_cited=red_summary,
+                        valuation_sensitivity_pct=Decimal("25.0"),
+                    )
+                )
+        if len(cruxes) >= 3:
+            break
+    return cruxes
 
 
 def _format_frozen_bundle(
@@ -128,6 +168,16 @@ def _format_frozen_bundle(
     )
 
 
+def _format_stage2_quant_supplement(scenarios: list[StressScenarioResult], calc_rcpt: CalcReceipt) -> str:
+    lines = [
+        f"--- STAGE 2 FINCOM DETERMINISTIC QUANT SUPPLEMENT ({calc_rcpt.calc_receipt_id}) ---",
+        "Note: Qualitative regime flags from exact-Decimal stress simulation (do NOT cite raw simulated dollars as [E-...] receipts; cite only frozen [E-...] receipts for numeric figures):",
+    ]
+    for s in scenarios:
+        lines.append(f"- Regime `{s.scenario_name}` ({s.horizon_days}d): solvency_flag=`{s.solvency_flag}`")
+    return "\n".join(lines)
+
+
 async def _run_blind_bench(
     *,
     role: str,
@@ -135,7 +185,7 @@ async def _run_blind_bench(
     evidence_prompt: str,
     receipt_map: dict[str, EvidenceReceipt],
     model: str,
-    use_litellm_gateway: bool,
+    use_litellm_gateway: bool | None,
 ) -> BenchOutput:
     breaker = DoomLoopBreaker(max_steps=4, max_repeats=3, max_wall_sec=120.0)
     prompt = evidence_prompt
@@ -200,9 +250,9 @@ async def run_crux_court(
     narratives: list[QuarantinedNarrative] | None = None,
     bench_model: str | None = None,
     judge_model: str | None = None,
-    use_litellm_gateway: bool = False,
+    use_litellm_gateway: bool | None = None,
 ) -> CruxCourtResult:
-    """Execute Blind Parallel Blue/Red Benches -> Gate D1 -> Cross-Model Judge -> Gate D2."""
+    """Execute Blind Blue/Red -> Gate D1 -> Stage-2 Deterministic Quant Supplement -> Cross-Model Judge -> Gate D2."""
     load_local_env()
     t0 = time.monotonic()
 
@@ -234,12 +284,29 @@ async def run_crux_court(
         ),
     )
 
-    # Step 2: Cross-Model Judge under FinCom Disagree-or-Commit + Gate D2
+    # Step 2: FinCom Stage-2 Deterministic Quant Supplement (max 1 pass, zero LLM cross-talk)
+    quant_calc_receipt: CalcReceipt | None = None
+    quant_block = ""
+    try:
+        scenarios, calc_rcpt = run_mechanism_stress_simulation(
+            protocol_slug=entry.slug,
+            receipts=receipts,
+            monthly_unlock_usd=Decimal("0"),
+            horizon_days=90,
+        )
+        quant_calc_receipt = calc_rcpt
+        quant_block = "\n\n" + _format_stage2_quant_supplement(scenarios, calc_rcpt)
+    except Exception:
+        quant_calc_receipt = None
+        quant_block = ""
+
+    # Step 3: Cross-Model Judge under FinCom Disagree-or-Commit + Gate D2
     judge_breaker = DoomLoopBreaker(max_steps=4, max_repeats=3, max_wall_sec=120.0)
     base_judge_prompt = (
         f"{frozen_ctx}\n\n"
         f"--- ADMITTED BLUE BENCH (POST-GATE D1) ---\n{blue.admitted_markdown}\n\n"
-        f"--- ADMITTED RED BENCH (POST-GATE D1) ---\n{red.admitted_markdown}\n"
+        f"--- ADMITTED RED BENCH (POST-GATE D1) ---\n{red.admitted_markdown}"
+        f"{quant_block}\n"
     )
     j_prompt = base_judge_prompt
     j_in = 0
@@ -282,29 +349,51 @@ async def run_crux_court(
         )
         j_lint = lint_markdown_output(verdict_md, receipt_map)
 
+    unresolved_cruxes = _extract_unresolved_cruxes(verdict_md, blue.admitted_markdown, red.admitted_markdown)
+    forecast_contract = (
+        build_forecast_contract(
+            entry=entry,
+            receipts=receipts,
+            discrepancies=discrepancies,
+            prompt_sha256=hashlib.sha256(masked.neutral_research_question.encode("utf-8")).hexdigest(),
+            models_used={"blue_bench": blue.model, "red_bench": red.model, "judge": j_used},
+            unresolved_cruxes=unresolved_cruxes,
+        )
+        if receipts
+        else None
+    )
+
     tradoor_link = build_tradoor_deep_link(entry.tradoor_market)
     total_in = blue.prompt_tokens + red.prompt_tokens + j_in
     total_out = blue.completion_tokens + red.completion_tokens + j_out
-    # Conservative Venice pricing estimate (~$0.33/$1.32 DeepSeek, ~$0.165/$0.55 GLM)
     est_cost = (
-        (blue.prompt_tokens + red.prompt_tokens) * 0.33
-        + (blue.completion_tokens + red.completion_tokens) * 1.32
-        + j_in * 0.165
-        + j_out * 0.55
-    ) / 1_000_000.0
+        estimate_llm_cost_usd(blue.model, blue.prompt_tokens + red.prompt_tokens, blue.completion_tokens + red.completion_tokens)
+        + estimate_llm_cost_usd(j_used, j_in, j_out)
+    )
 
     header = [
         f"# Crux Adversarial Court Verdict: {entry.name} (`{entry.slug}`)",
         "",
         f"- **Generated (UTC):** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
         f"- **Blind Benches (No Cross-Talk):** `{blue.model}` (Blue Gate D1: `{blue.passed_gate_d1}`, Red Gate D1: `{red.passed_gate_d1}`)",
+        f"- **Stage 2 Quant Supplement:** `{quant_calc_receipt.calc_receipt_id if quant_calc_receipt else 'none'}`",
         f"- **Cross-Model Judge (Distinct Family):** `{j_used}` (Gate D2: `{passed_d2}`)",
+        f"- **Forecast Contract:** `{forecast_contract.contract_id if forecast_contract else 'none'}` (`{len(unresolved_cruxes)}` cruxes)",
         f"- **Wall Time / Est. Inference Cost:** `{time.monotonic() - t0:.1f}s` / `${est_cost:.4f}` [UNVERIFIED]",
     ]
     if tradoor_link:
         header.append(f"- **Visual Chart Verification (Tradoor Deep-Link):** {tradoor_link}")
 
-    full_report = "\n".join(header) + "\n\n" + verdict_md + "\n\n---\n\n" + blue.admitted_markdown + "\n\n" + red.admitted_markdown + "\n"
+    full_report = (
+        "\n".join(header)
+        + "\n\n"
+        + verdict_md
+        + "\n\n---\n\n"
+        + blue.admitted_markdown
+        + "\n\n"
+        + red.admitted_markdown
+        + "\n"
+    )
     return CruxCourtResult(
         protocol_slug=entry.slug,
         blue=blue,
@@ -318,4 +407,7 @@ async def run_crux_court(
         total_completion_tokens=total_out,
         estimated_cost_usd=round(est_cost, 6),
         judge_lint=j_lint,
+        quant_calc_receipt=quant_calc_receipt,
+        unresolved_cruxes=unresolved_cruxes,
+        forecast_contract=forecast_contract,
     )

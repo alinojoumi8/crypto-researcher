@@ -18,6 +18,16 @@ class ProxyContractSpec(BaseModel):
     address: str
 
 
+class ProtocolDependencySpec(BaseModel):
+    """Typed cross-protocol contagion dependency declared in registry.yaml."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    source_node: str
+    dependency_type: str
+    exposure_weight: float = Field(..., gt=0.0, le=1.0)
+    evidence_note: str
+
+
 class ProtocolEntry(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -28,15 +38,19 @@ class ProtocolEntry(BaseModel):
     chain_id: str
     token_address: str
     proxy_contracts: list[ProxyContractSpec] = Field(default_factory=list)
+    solana_program_id: str | None = None
     defillama_slug: str | None = None
     coingecko_id: str | None = None
     github_repo: str | None = None
     snapshot_space: str | None = None
+    discourse_url: str | None = None
+    tally_slug: str | None = None
     tradoor_market: str | None = None
     cex_symbol: str | None = None
     hyperliquid_coin: str | None = None
     expected_decimals: int | None = None
     is_lst_lrt: bool = False
+    dependencies: list[ProtocolDependencySpec] = Field(default_factory=list)
 
     def to_canonical_asset(self, decimals_override: int | None = None) -> CanonicalAsset:
         return CanonicalAsset(
@@ -60,12 +74,10 @@ def append_protocol_to_registry(
     vault_dir: Path | str = Path("crux-vault"),
 ) -> ProtocolEntry:
     """Validate canonical uniqueness (V1.2) and persist a new protocol entry into registry.yaml."""
-    # Auto-normalize EVM addresses to EIP-55 checksum format
     norm_addr = entry.token_address.strip()
     if entry.chain_id.startswith("eip155:") and norm_addr.startswith("0x"):
         norm_addr = to_checksum_address(norm_addr)
     normalized = entry.model_copy(update={"token_address": norm_addr})
-    # Enforce canonical asset address validation (EVM / Solana base58 / native)
     normalized.to_canonical_asset()
 
     reg_path = Path(vault_dir) / "registry.yaml"
@@ -84,6 +96,8 @@ def append_protocol_to_registry(
     dumped = normalized.model_dump(exclude_none=True)
     if not dumped.get("proxy_contracts"):
         dumped.pop("proxy_contracts", None)
+    if not dumped.get("dependencies"):
+        dumped.pop("dependencies", None)
     if not dumped.get("is_lst_lrt"):
         dumped.pop("is_lst_lrt", None)
 

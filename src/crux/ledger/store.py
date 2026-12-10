@@ -1,14 +1,17 @@
 """Append-only SHA-256 hash-chained forecast & resolution ledger (Gate V4.3).
 
 Every record chains `prev_hash` -> `entry_hash`. Modifying, deleting, or reordering any committed
-prediction breaks `verify_chain()` immediately. In Linux/Docker production, run under dedicated
-OS user `crux-ledger`; on Windows local dev, isolate under a dedicated ledger directory + Git mirror.
+prediction breaks `verify_chain()` immediately. Supports optional mirrored export (`CRUX_LEDGER_MIRROR_DIR`)
+so an independent read-only copy + SHA-256 digest can be verified outside the agent workspace.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,9 +26,13 @@ class LedgerTamperError(RuntimeError):
 
 
 class HashChainLedger:
-    def __init__(self, ledger_path: Path | str) -> None:
+    def __init__(self, ledger_path: Path | str, *, mirror_dir: Path | str | None = None) -> None:
         self.path = Path(ledger_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        env_mirror = os.getenv("CRUX_LEDGER_MIRROR_DIR", "").strip()
+        self.mirror_dir: Path | None = Path(mirror_dir) if mirror_dir else (Path(env_mirror) if env_mirror else None)
+        if self.mirror_dir is not None and self.mirror_dir.resolve() == self.path.parent.resolve():
+            raise ValueError("CRUX_LEDGER_MIRROR_DIR must not resolve to the primary ledger directory")
 
     def _read_entries(self) -> list[dict[str, Any]]:
         if not self.path.exists():
@@ -67,6 +74,23 @@ class HashChainLedger:
             expected_prev = recomputed
         return len(entries)
 
+    def _sync_mirror(self) -> None:
+        """Atomically mirror ledger.jsonl + SHA-256 digest when CRUX_LEDGER_MIRROR_DIR is configured."""
+        if self.mirror_dir is None or not self.path.exists():
+            return
+        if self.mirror_dir.resolve() == self.path.parent.resolve():
+            raise ValueError("CRUX_LEDGER_MIRROR_DIR must not resolve to the primary ledger directory")
+        self.mirror_dir.mkdir(parents=True, exist_ok=True)
+        dest = self.mirror_dir / self.path.name
+        tmp = dest.with_suffix(".jsonl.tmp")
+        shutil.copyfile(self.path, tmp)
+        digest = hashlib.sha256(tmp.read_bytes()).hexdigest()
+        tmp.replace(dest)
+        sha_dest = self.mirror_dir / f"{self.path.stem}.sha256"
+        sha_tmp = sha_dest.with_suffix(".sha256.tmp")
+        sha_tmp.write_text(f"{digest}  {dest.name}\n", encoding="utf-8")
+        sha_tmp.replace(sha_dest)
+
     def _append(self, record_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         entries = self._read_entries()
         prev_hash = entries[-1]["entry_hash"] if entries else GENESIS_HASH
@@ -84,6 +108,13 @@ class HashChainLedger:
         }
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, sort_keys=True) + "\n")
+        try:
+            self._sync_mirror()
+        except ValueError:
+            raise
+        except Exception as exc:
+            # Primary append already committed cleanly; surface mirror drift via warning instead of silent pass
+            warnings.warn(f"Ledger mirror sync failed ({self.mirror_dir}): {type(exc).__name__}: {exc}", stacklevel=2)
         return record
 
     def commit_contract(self, contract: CruxForecastContract) -> dict[str, Any]:
