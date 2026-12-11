@@ -63,15 +63,55 @@ def _make_claim_id(slug: str, claim_key: str, receipt_id: str) -> str:
     return f"CLM-{h}"
 
 
-def _pct_delta(old_s: str, new_s: str) -> float | None:
+def _pct_delta_decimal(old_s: str, new_s: str) -> Decimal | None:
     try:
         old_v = Decimal(old_s)
         new_v = Decimal(new_s)
         if old_v == 0:
             return None
-        return float(((new_v - old_v) / abs(old_v)) * Decimal("100"))
+        return ((new_v - old_v) / abs(old_v)) * Decimal("100")
     except (InvalidOperation, ValueError):
         return None
+
+
+def _is_material_directional_change(
+    metric_key: str,
+    old_val: str,
+    new_val: str,
+    delta_pct: Decimal | None,
+) -> bool:
+    """Filter out benign improvements (deeper book, lower slippage) & tiny funding noise."""
+    if metric_key == "cex_depth_plus_minus_2pct_usd":
+        # Deeper orderbook is good news — only alert on sharp liquidity drops (>= 35%)
+        return delta_pct is not None and delta_pct <= Decimal("-35")
+    if metric_key == "sell_impact_250k_bps":
+        if new_val == "BOOK_EXHAUSTED":
+            return old_val != "BOOK_EXHAUSTED"
+        try:
+            new_d = Decimal(new_val)
+        except InvalidOperation:
+            return False
+        # Lower slippage is good news — only alert when slippage worsens >= 50% AND exceeds 100 bps (1%)
+        return delta_pct is not None and delta_pct >= Decimal("50") and new_d >= Decimal("100")
+    if metric_key == "hl_funding_8h_bps":
+        try:
+            new_d = Decimal(new_val)
+            old_d = Decimal(old_val)
+        except InvalidOperation:
+            return False
+        # Ignore normal +/- 1-4 bps funding noise; alert only when funding enters extreme (>= 5 bps / 8h) territory
+        return abs(new_d) >= Decimal("5.0") and abs(new_d - old_d) >= Decimal("3.0")
+    if metric_key == "hl_open_interest_usd":
+        try:
+            new_d = Decimal(new_val)
+        except InvalidOperation:
+            return False
+        return delta_pct is not None and abs(delta_pct) >= Decimal("35") and new_d >= Decimal("10000000")
+    if metric_key == "net_deduplicated_tvl_usd":
+        return delta_pct is not None and (delta_pct <= Decimal("-20") or delta_pct >= Decimal("50"))
+    if metric_key in {"revenue_30d_usd", "fees_24h_usd"}:
+        return delta_pct is not None and abs(delta_pct) >= Decimal("40")
+    return True
 
 
 def _rolling_sigma_pct(store: BiTemporalStore, slug: str, claim_key: str, *, default_sigma: float) -> float:
@@ -179,7 +219,22 @@ def _compare_and_build_events(
             severity = "CRITICAL"
             delta_pct = None
         else:
-            delta_pct = _pct_delta(prior.claim_value, new_val)
+            delta_pct_dec = _pct_delta_decimal(prior.claim_value, new_val)
+            # Suppress benign improvements & tiny routine market wiggles so Telegram only fires on real risks
+            if not _is_material_directional_change(metric_key, prior.claim_value, new_val, delta_pct_dec):
+                store.record_claim(
+                    BiTemporalClaim(
+                        claim_id=_make_claim_id(entry.slug, metric_key, receipt.receipt_id),
+                        protocol_slug=entry.slug,
+                        claim_key=metric_key,
+                        claim_value=new_val,
+                        receipt_ids=[receipt.receipt_id],
+                        valid_from_utc=now,
+                        ingested_at_utc=now,
+                    )
+                )
+                continue
+            delta_pct = float(delta_pct_dec) if delta_pct_dec is not None else None
             sigma = _rolling_sigma_pct(store, entry.slug, metric_key, default_sigma=default_sigma)
             z_score = abs(delta_pct) / sigma if delta_pct is not None else 3.5
             severity = "HIGH" if z_score >= 5.0 else "MEDIUM"
@@ -280,7 +335,7 @@ async def run_watch_cycle(
     """Execute one bounded-concurrency $0-LLM watch sweep with live BTC macro-beta context."""
 
     reg = load_registry(vault_dir)
-    targets = [reg[s] for s in slugs if s in reg] if slugs else list(reg.values())
+    targets = [reg[s] for s in slugs if s in reg] if slugs is not None else list(reg.values())
     btc_delta = await fetch_btc_24h_delta_pct()
     sem = asyncio.Semaphore(max_concurrency)
 
@@ -313,7 +368,17 @@ async def execute_watch_sweep_with_actions(
 
     reg = load_registry(vault_dir)
     btc_delta = await fetch_btc_24h_delta_pct()
-    targets = [reg[s] for s in slugs if s in reg] if slugs else list(reg.values())
+    targets = [reg[s] for s in slugs if s in reg] if slugs is not None else list(reg.values())
+    if not targets:
+        return WatchSweepSummary(
+            protocols=0,
+            seeded_claims=0,
+            events_generated=0,
+            admitted=0,
+            patches_committed=0,
+            alerts_sent=0,
+            btc_delta_pct=btc_delta,
+        )
     sem = asyncio.Semaphore(4)
 
     async def _guarded(entry: ProtocolEntry) -> WatchCycleOutcome:
@@ -346,6 +411,9 @@ async def execute_watch_sweep_with_actions(
                 continue
             if patch.committed:
                 patches_committed += 1
+                # Enforce daily alert cap right before delivery so parallel protocol polls can NEVER burst past the cap!
+                if not ev.is_security_critical and store.count_recent_alerts(hours=24) >= pipeline.daily_alert_cap:
+                    continue
                 try:
                     await deliver_delta_brief(
                         protocol_slug=entry.slug,

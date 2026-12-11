@@ -171,22 +171,22 @@ def build_daily_morning_brief(
     ][:3]
 
     receipt_ids: list[str] = []
-    lines: list[str] = [f"CRUX Morning Brief ({today_str} UTC)"]
+    lines: list[str] = [f"☀️ CRUX Morning Brief ({today_str} UTC)"]
 
     if active_opps:
         opp_bits = []
         for o in active_opps[:3]:
-            opp_bits.append(f"{o['asset_symbol']} {o['direction']} {o['score']} ({o['horizon']})")
+            opp_bits.append(f"{o['asset_symbol']} {o['direction']} ({o['score']}/100, {o['horizon']})")
             for rid in (o.get("receipt_ids") or [])[:1]:
                 receipt_ids.append(str(rid))
-        lines.append("Top setups (>=70): " + "; ".join(opp_bits) + ".")
+        lines.append("Top Setups (70+): " + " | ".join(opp_bits))
     else:
-        lines.append("Top setups (>=70): none active yet (run crux scan).")
+        lines.append("Top Setups (70+): None active right now.")
 
     if portfolio["counts"]["total"] > 0:
         c = portfolio["counts"]
         lines.append(
-            f"Portfolio ({c['total']} pinned): {c['high']} High, {c['caution']} Caution, {c['low']} Low."
+            f"Portfolio ({c['total']} pinned): {c['high']} High Risk, {c['caution']} Caution, {c['low']} Low Risk"
         )
         flagged = [h for h in portfolio["holdings"] if h["risk_level"] in {"high", "caution"}][:2]
         for h in flagged:
@@ -194,24 +194,21 @@ def build_daily_morning_brief(
             if top_f and top_f.get("receipt_id"):
                 receipt_ids.append(str(top_f["receipt_id"]))
             flag_txt = top_f["title"] if top_f else h["risk_label"]
-            lines.append(f"- {h['name']}: {flag_txt}")
+            lines.append(f"• {h['name']}: {flag_txt}")
         if portfolio["shared_domino_risks"]:
             top_cp = portfolio["shared_domino_risks"][0]
             lines.append(
-                f"Domino: {top_cp['chokepoint']} hits {top_cp['affected_count']} pinned."
+                f"Shared Risk: {top_cp['chokepoint']} affects {top_cp['affected_count']} pinned tokens."
             )
     else:
-        lines.append("Portfolio: 0 tokens pinned.")
+        lines.append("Portfolio: 0 tokens pinned (star your holdings in Crux to track them).")
 
     lines.append(
-        f"Alpha ledger: {opp_commits_count} locked, {opp_resolved_count} graded ({graded_opp_count} new, {opp_excess_txt})."
-    )
-    lines.append(
-        f"Court: {commits_count} locked, {resolved_count} graded ({graded_count}/{checked_count}), {brier_txt}."
+        f"Scoreboard: {opp_commits_count} setups locked, {opp_resolved_count} graded ({opp_excess_txt}) · {commits_count} court calls ({brier_txt})."
     )
     spend_d = Decimal(str(budget.get("estimated_cost_usd", 0))).quantize(Decimal("0.001"))
     cap_d = Decimal(str(budget.get("hard_cap_usd", 10))).quantize(Decimal("0.01"))
-    lines.append(f"AI spend: ${spend_d}/${cap_d}.")
+    lines.append(f"AI spend today: ${spend_d} / ${cap_d} cap.")
 
     brief_text = "\n".join(lines)
     # Enforce <=120-word Telegram Delta Brief cap cleanly

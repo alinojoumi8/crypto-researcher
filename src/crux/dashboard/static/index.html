@@ -1208,7 +1208,15 @@
           <span style="font-size:13.5px;font-weight:600;">24/7 Background Monitor</span>
           <span class="flag-pill warn" id="watchdog-state-pill"><span class="dot warn"></span>IDLE</span>
         </div>
-        <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:12px;">Monitors contracts, liquidity, and TVL silently. Sends a Telegram alert only when a material or critical change breaks through the noise filter.</p>
+        <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">Monitors contracts, liquidity, and TVL silently. Sends plain-English Telegram alerts only on real risks (capped daily; benign improvements are filtered out).</p>
+        <div style="margin-bottom:8px;">
+          <label class="field-label" for="watchdog-scope">Tokens to Monitor (24/7 Alerts)</label>
+          <select id="watchdog-scope" class="field-select" aria-label="24/7 Alert token scope">
+            <option value="portfolio" selected>★ Pinned Portfolio (or selected token)</option>
+            <option value="selected">Selected token only</option>
+            <option value="all">All 50 watchlist tokens</option>
+          </select>
+        </div>
         <div class="watchdog-controls">
           <select id="watchdog-interval" class="field-select" aria-label="Alert check frequency" style="flex:1;">
             <option value="300" selected>Check every 5 min</option>
@@ -1458,6 +1466,7 @@
       document.getElementById('proto-count').textContent = state.protocols.length;
       renderProtocolList();
       populateCompareSelects();
+      updateSelectedTokenButtons();
     }
 
     function setProtoFilter(f) {
@@ -1503,9 +1512,24 @@
       }).join('');
     }
 
+    function updateSelectedTokenButtons() {
+      const btn = document.getElementById('btn-watch-sweep');
+      if (!btn || btn.disabled) return;
+      const p = state.protocols.find(x => x.slug === state.selectedSlug);
+      const rawName = p ? p.name : state.selectedSlug;
+      const cleanName = String(rawName || 'Token').replace(/\s*\([^)]*\)/g, '').trim();
+      const shortName = cleanName.length > 14 ? cleanName.slice(0, 13) + '…' : cleanName;
+      btn.textContent = `Check ${shortName}`;
+      btn.title = `Check ONLY ${cleanName} right now for security or liquidity risks ($0 AI cost).`;
+    }
+
     async function selectProtocol(slug) {
       state.selectedSlug = slug;
       renderProtocolList();
+      updateSelectedTokenButtons();
+      if (state.view === 'opportunities') {
+        switchView('vault');
+      }
       await reloadProtocolDetail();
     }
 
@@ -1891,16 +1915,24 @@
 
     async function triggerWatchSweep() {
       const btn = document.getElementById('btn-watch-sweep');
+      const slug = state.selectedSlug;
+      const p = state.protocols.find(x => x.slug === slug);
+      const label = p ? p.name.replace(/\s*\([^)]*\)/g, '').trim() : slug;
       btn.disabled = true;
-      btn.textContent = 'Checking...';
-      showToast(`Checking live changes for ${state.selectedSlug} ($0 AI cost)...`, 12000);
+      btn.textContent = `Checking ${label.slice(0, 10)}...`;
+      showToast(`Checking ONLY ${label} for security or liquidity risks ($0 AI cost)...`, 12000);
       try {
-        const res = await (await fetch(`/api/actions/watch-once?slugs=${encodeURIComponent(state.selectedSlug)}`, { method: 'POST' })).json();
-        showToast(`Live check complete: ${res.events_generated} changes checked, ${res.admitted} material, ${res.alerts_sent || 0} Telegram alert(s) sent.`);
+        const res = await (await fetch(`/api/actions/watch-once?slugs=${encodeURIComponent(slug)}`, { method: 'POST' })).json();
+        const alertMsg = res.alerts_sent > 0
+          ? `${res.alerts_sent} plain-English Telegram alert sent for ${label}.`
+          : res.admitted > 0
+            ? `${res.admitted} risk warning(s) detected on ${label} (Telegram delivery capped/suppressed).`
+            : `No new risk warnings on ${label} (0 Telegram messages sent).`;
+        showToast(`${label} checked: ${alertMsg}`);
         await Promise.all([loadOverview(), reloadProtocolDetail(), loadWatchdogStatus()]);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Check Now';
+        updateSelectedTokenButtons();
       }
     }
 
@@ -1986,7 +2018,15 @@
         if (watchdogPollTimer) { clearInterval(watchdogPollTimer); watchdogPollTimer = null; }
       }
 
+      const scopeSel = document.getElementById('watchdog-scope');
+      if (scopeSel && st.scope && ['portfolio', 'selected', 'all'].includes(st.scope)) {
+        scopeSel.value = st.scope;
+      }
+      const watchingLbl = Array.isArray(st.slugs)
+        ? (st.slugs.length <= 3 ? st.slugs.join(', ') : `${st.slugs.length} pinned tokens`)
+        : 'All 50 tokens';
       document.getElementById('watchdog-loop-meta').innerHTML = `
+        <div class="kv-row"><span class="kv-k">watching</span><span class="kv-v">${esc(watchingLbl)}</span></div>
         <div class="kv-row"><span class="kv-k">checks_completed</span><span class="kv-v num">${st.cycles_completed}</span></div>
         <div class="kv-row"><span class="kv-k">last_check_utc</span><span class="kv-v num">${st.last_run_utc ? esc(st.last_run_utc.slice(0, 19)) : '—'}</span></div>
       `;
@@ -2010,16 +2050,25 @@
     async function toggleWatchdog() {
       const nextEnabled = !state.watchdogRunning;
       const intervalSec = Number(document.getElementById('watchdog-interval').value || 300);
+      const scope = (document.getElementById('watchdog-scope')?.value) || 'portfolio';
       const navBtn = document.getElementById('btn-watchdog-nav');
       const sideBtn = document.getElementById('btn-watchdog-side');
       navBtn.disabled = true; sideBtn.disabled = true;
       try {
-        await fetch('/api/actions/watchdog/toggle', {
+        const resp = await fetch('/api/actions/watchdog/toggle', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: nextEnabled, interval_sec: intervalSec, notify: true }),
+          body: JSON.stringify({
+            enabled: nextEnabled,
+            interval_sec: intervalSec,
+            scope: scope,
+            selected_slug: state.selectedSlug,
+            notify: true,
+          }),
         });
-        showToast(nextEnabled ? `24/7 Alerts started (checking every ${Math.round(intervalSec / 60)} min).` : '24/7 Alerts paused.');
+        const st = await resp.json();
+        const watchDesc = Array.isArray(st.slugs) ? st.slugs.join(', ') : 'all 50 tokens';
+        showToast(nextEnabled ? `24/7 Alerts ON — watching ${watchDesc} (every ${Math.round(intervalSec / 60)} min).` : '24/7 Alerts paused.');
         await loadWatchdogStatus();
       } finally {
         navBtn.disabled = false; sideBtn.disabled = false;

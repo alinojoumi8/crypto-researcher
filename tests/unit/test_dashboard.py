@@ -148,10 +148,11 @@ def test_dashboard_add_protocol_ratchet_and_watchdog_controls(tmp_path: Path) ->
 
         r_on = client.post(
             "/api/actions/watchdog/toggle",
-            json={"enabled": True, "interval_sec": 3600, "slugs": ["gnosis-test"]},
+            json={"enabled": True, "interval_sec": 3600, "scope": "selected", "selected_slug": "gnosis-test"},
         )
         assert r_on.status_code == 200
         assert r_on.json()["running"] is True
+        assert r_on.json()["slugs"] == ["gnosis-test"]
 
         r_off = client.post("/api/actions/watchdog/toggle", json={"enabled": False})
         assert r_off.status_code == 200
