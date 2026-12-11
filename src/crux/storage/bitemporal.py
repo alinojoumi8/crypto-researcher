@@ -6,9 +6,12 @@ import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from ..schemas.claims import BiTemporalClaim
+from ..schemas.opportunity import OpportunitySetup
 from ..schemas.receipts import EvidenceReceipt
 
 
@@ -115,6 +118,49 @@ class BiTemporalStore:
                     value TEXT NOT NULL,
                     updated_at_utc TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS opportunity_setups (
+                    setup_id TEXT PRIMARY KEY,
+                    asset_symbol TEXT NOT NULL,
+                    protocol_slug TEXT,
+                    display_name TEXT NOT NULL,
+                    linkage_status TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    primary_engine TEXT NOT NULL,
+                    engines_fired_json TEXT NOT NULL,
+                    score TEXT NOT NULL,
+                    sub_scores_json TEXT NOT NULL,
+                    horizon TEXT NOT NULL,
+                    reference_price_usd TEXT,
+                    btc_benchmark_price_usd TEXT,
+                    day_volume_usd TEXT,
+                    depth_2pct_usd TEXT,
+                    why_now TEXT NOT NULL,
+                    invalidation_json TEXT NOT NULL,
+                    bear_risk TEXT,
+                    bear_gate_d2_passed INTEGER NOT NULL DEFAULT 0,
+                    cex_flow_shadow_note TEXT,
+                    receipt_ids_json TEXT NOT NULL,
+                    metrics_json TEXT NOT NULL,
+                    venue_links_json TEXT NOT NULL,
+                    traps_detected_json TEXT NOT NULL,
+                    locked_in_ledger INTEGER NOT NULL DEFAULT 0,
+                    ledger_commit_hash TEXT,
+                    created_at_utc TEXT NOT NULL,
+                    resolve_at_utc TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'OPEN',
+                    resolved_at_utc TEXT,
+                    exit_price_usd TEXT,
+                    btc_exit_price_usd TEXT,
+                    raw_return_pct TEXT,
+                    excess_vs_btc_pct TEXT,
+                    outcome INTEGER,
+                    resolution_receipt_id TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_opp_status_created
+                    ON opportunity_setups(status, created_at_utc DESC);
+                CREATE INDEX IF NOT EXISTS idx_opp_symbol_dir
+                    ON opportunity_setups(asset_symbol, direction, horizon, created_at_utc DESC);
                 """
             )
             # Non-destructive schema migration for existing runtime DBs created before reserved_cost_usd
@@ -601,6 +647,326 @@ class BiTemporalStore:
                 """,
                 (key, value, now_iso),
             )
+
+    def get_recent_locked_setup(
+        self,
+        *,
+        asset_symbol: str,
+        direction: str,
+        horizon: str,
+        within_hours: int = 24,
+        now: datetime | None = None,
+    ) -> dict[str, Any] | None:
+        ref = now or datetime.now(timezone.utc)
+        cutoff = (ref - timedelta(hours=within_hours)).isoformat()
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM opportunity_setups
+                WHERE asset_symbol = ? AND direction = ? AND horizon = ?
+                  AND locked_in_ledger = 1 AND created_at_utc >= ?
+                ORDER BY created_at_utc DESC LIMIT 1
+                """,
+                (asset_symbol.upper(), direction, horizon, cutoff),
+            ).fetchone()
+        return self._row_to_opportunity_dict(row) if row is not None else None
+
+    def upsert_opportunity_setup(self, setup: OpportunitySetup) -> None:
+        """Persist a scored OpportunitySetup and all individual sub-score features."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO opportunity_setups (
+                    setup_id, asset_symbol, protocol_slug, display_name, linkage_status,
+                    direction, primary_engine, engines_fired_json, score, sub_scores_json,
+                    horizon, reference_price_usd, btc_benchmark_price_usd, day_volume_usd,
+                    depth_2pct_usd, why_now, invalidation_json, bear_risk, bear_gate_d2_passed,
+                    cex_flow_shadow_note, receipt_ids_json, metrics_json, venue_links_json,
+                    traps_detected_json, locked_in_ledger, ledger_commit_hash, created_at_utc,
+                    resolve_at_utc, status
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN'
+                )
+                ON CONFLICT(setup_id) DO UPDATE SET
+                    score = excluded.score,
+                    sub_scores_json = excluded.sub_scores_json,
+                    why_now = excluded.why_now,
+                    bear_risk = CASE WHEN excluded.bear_risk IS NOT NULL THEN excluded.bear_risk ELSE opportunity_setups.bear_risk END,
+                    bear_gate_d2_passed = CASE WHEN excluded.bear_risk IS NOT NULL THEN excluded.bear_gate_d2_passed ELSE opportunity_setups.bear_gate_d2_passed END,
+                    cex_flow_shadow_note = COALESCE(excluded.cex_flow_shadow_note, opportunity_setups.cex_flow_shadow_note),
+                    receipt_ids_json = excluded.receipt_ids_json,
+                    metrics_json = excluded.metrics_json,
+                    venue_links_json = excluded.venue_links_json,
+                    traps_detected_json = excluded.traps_detected_json,
+                    locked_in_ledger = MAX(opportunity_setups.locked_in_ledger, excluded.locked_in_ledger),
+                    ledger_commit_hash = COALESCE(opportunity_setups.ledger_commit_hash, excluded.ledger_commit_hash)
+                """,
+                (
+                    setup.setup_id,
+                    setup.asset_symbol.upper(),
+                    setup.protocol_slug,
+                    setup.display_name,
+                    setup.linkage_status.value,
+                    setup.direction.value,
+                    setup.primary_engine.value,
+                    json.dumps([e.value for e in setup.engines_fired]),
+                    str(setup.score),
+                    setup.sub_scores.model_dump_json(),
+                    setup.horizon.value,
+                    str(setup.reference_price_usd) if setup.reference_price_usd is not None else None,
+                    str(setup.btc_benchmark_price_usd) if setup.btc_benchmark_price_usd is not None else None,
+                    str(setup.day_volume_usd) if setup.day_volume_usd is not None else None,
+                    str(setup.depth_2pct_usd) if setup.depth_2pct_usd is not None else None,
+                    setup.why_now,
+                    setup.invalidation.model_dump_json(),
+                    setup.bear_risk,
+                    1 if setup.bear_gate_d2_passed else 0,
+                    setup.cex_flow_shadow_note,
+                    json.dumps(setup.receipt_ids),
+                    json.dumps(setup.metrics, sort_keys=True),
+                    json.dumps(setup.venue_links, sort_keys=True),
+                    json.dumps(setup.traps_detected),
+                    1 if setup.locked_in_ledger else 0,
+                    setup.ledger_commit_hash,
+                    setup.created_at_utc.isoformat(),
+                    setup.resolve_at_utc.isoformat(),
+                ),
+            )
+
+    def list_opportunity_setups(
+        self,
+        *,
+        status: str | None = None,
+        min_score: Decimal | None = None,
+        engine: str | None = None,
+        horizon: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if engine:
+            clauses.append("primary_engine = ?")
+            params.append(engine)
+        if horizon:
+            clauses.append("horizon = ?")
+            params.append(horizon)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT * FROM opportunity_setups
+                {where_sql}
+                ORDER BY locked_in_ledger DESC, CAST(score AS REAL) DESC, created_at_utc DESC
+                """,
+                tuple(params),
+            ).fetchall()
+        raw_list = [self._row_to_opportunity_dict(r) for r in rows]
+        # Deduplicate repeated scans of the same (asset_symbol, direction, horizon), preferring locked then newest
+        deduped: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+        for item in raw_list:
+            key = (
+                str(item["asset_symbol"]).upper(),
+                str(item["direction"]),
+                str(item["horizon"]),
+                str(item["status"]),
+            )
+            existing = deduped.get(key)
+            if existing is None:
+                deduped[key] = item
+            else:
+                if (bool(item["locked_in_ledger"]), str(item["created_at_utc"])) > (
+                    bool(existing["locked_in_ledger"]),
+                    str(existing["created_at_utc"]),
+                ):
+                    deduped[key] = item
+        out = list(deduped.values())
+        if min_score is not None:
+            out = [item for item in out if Decimal(str(item["score"])) >= min_score]
+        out.sort(
+            key=lambda item: (Decimal(str(item["score"])), bool(item["locked_in_ledger"]), str(item["created_at_utc"])),
+            reverse=True,
+        )
+        return out[:limit] if limit > 0 else out
+
+    def list_due_locked_opportunities(self, *, now: datetime | None = None) -> list[dict[str, Any]]:
+        """Return ALL open locked setups due at or before `now` ordered oldest-due first (no row cap)."""
+        ref_iso = (now or datetime.now(timezone.utc)).isoformat()
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM opportunity_setups
+                WHERE status = 'OPEN' AND locked_in_ledger = 1 AND resolve_at_utc <= ?
+                ORDER BY resolve_at_utc ASC
+                """,
+                (ref_iso,),
+            ).fetchall()
+        return [self._row_to_opportunity_dict(r) for r in rows]
+
+    def mark_opportunity_stale(self, *, setup_id: str, resolved_at_utc: datetime) -> None:
+        """Mark an over-horizon overdue setup STALE so it is never graded against a distorted window."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE opportunity_setups
+                SET status = 'STALE', resolved_at_utc = ?
+                WHERE setup_id = ?
+                """,
+                (resolved_at_utc.isoformat(), setup_id),
+            )
+
+    def mark_opportunity_resolved(
+        self,
+        *,
+        setup_id: str,
+        resolved_at_utc: datetime,
+        exit_price_usd: Decimal,
+        btc_exit_price_usd: Decimal,
+        raw_return_pct: Decimal,
+        excess_vs_btc_pct: Decimal,
+        outcome: int,
+        resolution_receipt_id: str,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE opportunity_setups
+                SET status = 'RESOLVED',
+                    resolved_at_utc = ?,
+                    exit_price_usd = ?,
+                    btc_exit_price_usd = ?,
+                    raw_return_pct = ?,
+                    excess_vs_btc_pct = ?,
+                    outcome = ?,
+                    resolution_receipt_id = ?
+                WHERE setup_id = ?
+                """,
+                (
+                    resolved_at_utc.isoformat(),
+                    str(exit_price_usd),
+                    str(btc_exit_price_usd),
+                    str(raw_return_pct),
+                    str(excess_vs_btc_pct),
+                    int(outcome),
+                    resolution_receipt_id,
+                    setup_id,
+                ),
+            )
+
+    def count_opportunity_alerts_today(
+        self,
+        *,
+        day_utc: str | None = None,
+        include_dry_run: bool = False,
+    ) -> int:
+        """Count instant opportunity alerts sent today (excludes dry-run & failed console_only in live mode)."""
+        day = day_utc or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        allowed = (
+            ("telegram", "discord", "telegram,discord", "dry_run")
+            if include_dry_run
+            else ("telegram", "discord", "telegram,discord")
+        )
+        placeholders = ",".join("?" for _ in allowed)
+        with self._connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS cnt FROM alert_log
+                WHERE domain = 'opportunity_alert'
+                  AND emitted_at_utc LIKE ?
+                  AND channel IN ({placeholders})
+                """,
+                (f"{day}%", *allowed),
+            ).fetchone()
+        return int(row["cnt"]) if row else 0
+
+    def has_recent_token_opportunity_alert(
+        self,
+        asset_symbol: str,
+        *,
+        hours: int = 24,
+        now: datetime | None = None,
+        include_dry_run: bool = False,
+    ) -> bool:
+        ref = now or datetime.now(timezone.utc)
+        cutoff = (ref - timedelta(hours=hours)).isoformat()
+        allowed = (
+            ("telegram", "discord", "telegram,discord", "dry_run")
+            if include_dry_run
+            else ("telegram", "discord", "telegram,discord")
+        )
+        placeholders = ",".join("?" for _ in allowed)
+        with self._connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS cnt FROM alert_log
+                WHERE domain = 'opportunity_alert'
+                  AND UPPER(protocol_slug) = UPPER(?)
+                  AND emitted_at_utc >= ?
+                  AND channel IN ({placeholders})
+                """,
+                (asset_symbol.strip(), cutoff, *allowed),
+            ).fetchone()
+        return (int(row["cnt"]) if row else 0) > 0
+
+    def get_receipt_by_id(self, receipt_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM evidence_receipts WHERE receipt_id = ?", (receipt_id,)).fetchone()
+        if row is None:
+            return None
+        return {
+            "receipt_id": str(row["receipt_id"]),
+            "protocol_slug": str(row["protocol_slug"]),
+            "chain_id": str(row["chain_id"]),
+            "token_address": str(row["token_address"]),
+            "verifier_name": str(row["verifier_name"]),
+            "status": str(row["status"]),
+            "observed_at_utc": str(row["observed_at_utc"]),
+            "raw_payload_sha256": str(row["raw_payload_sha256"]),
+            "extracted_metrics": json.loads(row["metrics_json"]),
+        }
+
+    @staticmethod
+    def _row_to_opportunity_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "setup_id": str(row["setup_id"]),
+            "asset_symbol": str(row["asset_symbol"]),
+            "protocol_slug": row["protocol_slug"],
+            "display_name": str(row["display_name"]),
+            "linkage_status": str(row["linkage_status"]),
+            "direction": str(row["direction"]),
+            "primary_engine": str(row["primary_engine"]),
+            "engines_fired": json.loads(row["engines_fired_json"]),
+            "score": str(row["score"]),
+            "sub_scores": json.loads(row["sub_scores_json"]),
+            "horizon": str(row["horizon"]),
+            "reference_price_usd": row["reference_price_usd"],
+            "btc_benchmark_price_usd": row["btc_benchmark_price_usd"],
+            "day_volume_usd": row["day_volume_usd"],
+            "depth_2pct_usd": row["depth_2pct_usd"],
+            "why_now": str(row["why_now"]),
+            "invalidation": json.loads(row["invalidation_json"]),
+            "bear_risk": row["bear_risk"],
+            "bear_gate_d2_passed": bool(row["bear_gate_d2_passed"]),
+            "cex_flow_shadow_note": row["cex_flow_shadow_note"],
+            "receipt_ids": json.loads(row["receipt_ids_json"]),
+            "metrics": json.loads(row["metrics_json"]),
+            "venue_links": json.loads(row["venue_links_json"]),
+            "traps_detected": json.loads(row["traps_detected_json"]),
+            "locked_in_ledger": bool(row["locked_in_ledger"]),
+            "ledger_commit_hash": row["ledger_commit_hash"],
+            "created_at_utc": str(row["created_at_utc"]),
+            "resolve_at_utc": str(row["resolve_at_utc"]),
+            "status": str(row["status"]),
+            "resolved_at_utc": row["resolved_at_utc"],
+            "exit_price_usd": row["exit_price_usd"],
+            "btc_exit_price_usd": row["btc_exit_price_usd"],
+            "raw_return_pct": row["raw_return_pct"],
+            "excess_vs_btc_pct": row["excess_vs_btc_pct"],
+            "outcome": row["outcome"],
+            "resolution_receipt_id": row["resolution_receipt_id"],
+        }
 
     @staticmethod
     def _row_to_claim(row: sqlite3.Row) -> BiTemporalClaim:

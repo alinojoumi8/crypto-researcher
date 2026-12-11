@@ -45,6 +45,7 @@ DETERMINISTIC_ALLOW_HOSTS: set[str] = {
     "yields.llama.fi",
     "coins.llama.fi",
     "api.hyperliquid.xyz",
+    "stats-data.hyperliquid.xyz",
     "api.etherscan.io",
     "sourcify.dev",
     "api.safe.global",

@@ -563,6 +563,7 @@ def build_market_radar(vault_dir: Path) -> dict[str, Any]:
         nakamoto, _ = latest_metric_with_receipt(rcpts, "snapshot_nakamoto_coeff")
         props_d = safe_decimal(props_cnt)
         disc_d = safe_decimal(disc_cnt)
+        top3_d = safe_decimal(top3_pct)
         if (props_d is not None and props_d > 0) or (disc_d is not None and disc_d > 0):
             gov_rows.append({
                 "protocol_slug": slug,
@@ -570,7 +571,7 @@ def build_market_radar(vault_dir: Path) -> dict[str, Any]:
                 "chain_label": chain_lbl,
                 "proposals_checked": int(props_d) if props_d is not None else 0,
                 "discourse_topics": int(disc_d) if disc_d is not None else 0,
-                "top3_voter_pct": f"{safe_decimal(top3_pct).quantize(Decimal('0.1'))}%" if safe_decimal(top3_pct) is not None else "—",
+                "top3_voter_pct": f"{top3_d.quantize(Decimal('0.1'))}%" if top3_d is not None else "—",
                 "nakamoto_coeff": nakamoto or "—",
                 "receipt_id": snap_rcpt,
             })

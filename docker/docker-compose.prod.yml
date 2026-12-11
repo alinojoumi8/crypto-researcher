@@ -1,0 +1,99 @@
+# Crux v2 Production VPS Deployment (1-Command 24/7 Opportunities Engine & Public Track Record)
+# Usage:
+#   docker compose -f docker/docker-compose.prod.yml up -d --build
+#
+# Recommended .env overrides for a public VPS:
+#   CRUX_PUBLIC_READONLY=1          # Blocks POST/PUT/DELETE with HTTP 403 unless Bearer token provided
+#   CRUX_ADMIN_TOKEN=<random-64hex> # Required in Authorization: Bearer header for admin scans/mutations
+#   TELEGRAM_BOT_TOKEN=...
+#   TELEGRAM_CHAT_ID=...
+#   VENICE_API_KEY=...
+
+services:
+  data-proxy:
+    build:
+      context: ..
+      dockerfile: docker/sandbox.Dockerfile
+    entrypoint: ["uvicorn", "crux.proxy.app:app", "--host", "0.0.0.0", "--port", "8787"]
+    environment:
+      - CRUX_SANDBOX_MODE=0
+    env_file:
+      - ../.env
+    networks:
+      - crux_egress
+      - crux_internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+  crux-dashboard:
+    build:
+      context: ..
+      dockerfile: docker/sandbox.Dockerfile
+    entrypoint:
+      [
+        "crux",
+        "dashboard",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8080",
+        "--vault-dir",
+        "/vault",
+        "--ledger-path",
+        "/runtime/ledger/ledger.jsonl",
+        "--db-path",
+        "/runtime/crux.db",
+        "--shadow-db-path",
+        "/runtime/shadow_ratchet.db",
+      ]
+    depends_on:
+      data-proxy:
+        condition: service_healthy
+    env_file:
+      - ../.env
+    environment:
+      - CRUX_SANDBOX_MODE=0
+      - CRUX_PUBLIC_READONLY=${CRUX_PUBLIC_READONLY:-1}
+      - CRUX_ADMIN_TOKEN=${CRUX_ADMIN_TOKEN:-}
+      - CRUX_BUDGET_DB_PATH=/runtime/crux.db
+    volumes:
+      - ../crux-vault:/vault:ro
+      - crux_runtime:/runtime
+    networks:
+      - crux_egress
+      - crux_internal
+    ports:
+      - "${CRUX_BIND_ADDR:-127.0.0.1}:${CRUX_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/opportunities', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  crux_egress:
+    driver: bridge
+  crux_internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  crux_runtime:

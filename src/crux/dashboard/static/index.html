@@ -95,7 +95,7 @@
       left: 50%;
       transform: translateX(-50%);
       z-index: 50;
-      width: min(1260px, calc(100vw - 24px));
+      width: min(1360px, calc(100vw - 24px));
       padding: 1px;
       border-radius: 999px;
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
@@ -106,7 +106,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       padding: 6px 10px 6px 14px;
       border-radius: 999px;
       background: var(--bg-glass-strong);
@@ -127,10 +127,12 @@
       display: flex; align-items: center; gap: 2px; padding: 3px;
       border-radius: 999px; background: rgba(255, 255, 255, 0.025);
       border: 1px solid var(--border-subtle);
+      overflow-x: auto; max-width: 100%; scrollbar-width: none;
     }
+    .nav-tabs::-webkit-scrollbar { display: none; }
     .nav-tab {
       border: 1px solid transparent; background: transparent; color: var(--text-secondary);
-      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 500;
+      padding: 5px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
       cursor: pointer; white-space: nowrap;
       transition: color 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
@@ -622,6 +624,50 @@
     }
     .link-btn:hover { text-decoration: underline; color: #93c5fd; }
 
+    /* Opportunities Quant Setup Cards */
+    .opp-cards-stack { display: flex; flex-direction: column; gap: 14px; }
+    .opp-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-inner);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .opp-card:hover { border-color: var(--border-top); }
+    .opp-card-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .opp-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .opp-symbol { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--text-primary); }
+    .opp-score-badge {
+      display: inline-flex; align-items: baseline; gap: 4px;
+      padding: 5px 11px; border-radius: 9px;
+      background: rgba(255, 255, 255, 0.07); border: 1px solid var(--border-top);
+      font-weight: 600; font-size: 14px;
+    }
+    .opp-score-badge.high { background: var(--state-ok-bg); border-color: var(--state-ok-bd); color: #a7f3d0; }
+    .opp-score-badge.mid { background: var(--state-warn-bg); border-color: var(--state-warn-bd); color: #fde68a; }
+    .opp-why { font-size: 13px; color: var(--text-primary); line-height: 1.5; }
+    .opp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 780px) { .opp-grid-2 { grid-template-columns: 1fr; } }
+    .opp-box {
+      padding: 10px 12px; border-radius: 8px;
+      background: rgba(0, 0, 0, 0.30); border: 1px solid var(--border-subtle);
+      font-size: 12px; color: var(--text-secondary); line-height: 1.45;
+    }
+    .opp-box.bear { border-color: rgba(251, 113, 133, 0.28); background: rgba(251, 113, 133, 0.05); }
+    .opp-box-label { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 4px; }
+    .opp-box.bear .opp-box-label { color: #fda4af; }
+    .opp-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .opp-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .opp-shadow-note {
+      font-size: 11.5px; padding: 6px 10px; border-radius: 7px;
+      background: rgba(96, 165, 250, 0.08); border: 1px solid rgba(96, 165, 250, 0.25); color: #bfdbfe;
+    }
+
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
@@ -637,13 +683,14 @@
       </div>
 
       <div class="nav-tabs" role="tablist">
-        <button class="nav-tab active" role="tab" aria-selected="true" data-view="vault" onclick="switchView('vault')">Research</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-view="radar" onclick="switchView('radar')">Radar</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-view="compare" onclick="switchView('compare')">Compare</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-view="court" onclick="switchView('court')">Bull vs. Bear</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-view="contagion" onclick="switchView('contagion')">Domino Risk</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-view="scoreboard" onclick="switchView('scoreboard')">Track Record</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-view="baselines" onclick="switchView('baselines')">Odds</button>
+        <button class="nav-tab active" role="tab" aria-selected="true" data-view="opportunities" data-testid="tab-opportunities" onclick="switchView('opportunities')">Opportunities</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="vault" data-testid="tab-vault" onclick="switchView('vault')">Research</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="radar" data-testid="tab-radar" onclick="switchView('radar')">Radar</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="compare" data-testid="tab-compare" onclick="switchView('compare')">Compare</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="court" data-testid="tab-court" onclick="switchView('court')">Bull vs. Bear</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="contagion" data-testid="tab-contagion" onclick="switchView('contagion')">Domino Risk</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="scoreboard" data-testid="tab-scoreboard" onclick="switchView('scoreboard')">Track Record</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="baselines" data-testid="tab-baselines" onclick="switchView('baselines')">Odds</button>
       </div>
 
       <div class="nav-right">
@@ -776,8 +823,55 @@
 
       <!-- MAIN READING STAGE -->
       <section class="center-stack">
+        <!-- VIEW 0: LIVE TRADE OPPORTUNITIES (DEFAULT LANDING) -->
+        <div id="view-opportunities" class="center-stack" data-testid="opportunities-view">
+          <div class="glass-shell">
+            <div class="glass-inner">
+              <div class="hero-header">
+                <div style="min-width:0;flex:1;">
+                  <div class="hero-title-row">
+                    <h1 class="hero-title">Live Trade Opportunities</h1>
+                    <span class="flag-pill ok" id="opp-status-pill"><span class="dot ok"></span>$0 DIY Scanners</span>
+                    <span class="meta-tag mono" id="opp-alerts-cap-pill">Telegram Cap: 0/3 today</span>
+                  </div>
+                  <p class="verdict-headline" style="margin-top:6px;">
+                    Ranked 1–3d Hyperliquid whale squeezes and 7–30d fee &amp; governance catalyst swings. Every Score ≥ 70 setup auto-locks into the tamper-proof SHA-256 ledger and is graded against BTC.
+                  </p>
+                </div>
+                <div class="action-bar">
+                  <button class="btn primary" id="btn-scan-opportunities" data-testid="btn-scan-opportunities" onclick="triggerOpportunityScan()">Scan Now</button>
+                  <button class="btn" onclick="switchView('scoreboard')">Engine Scoreboard</button>
+                </div>
+              </div>
+
+              <div class="kpi-grid" id="opp-kpis" style="margin-top:14px;"></div>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;">
+                <div class="subtab-bar" style="margin-bottom:0;" role="group" aria-label="Filter by horizon">
+                  <button class="subtab-btn active" data-opp-horizon="all" onclick="setOppHorizonFilter('all')">All Horizons</button>
+                  <button class="subtab-btn" data-opp-horizon="3d" onclick="setOppHorizonFilter('3d')">1–3d Squeezes</button>
+                  <button class="subtab-btn" data-opp-horizon="swing" onclick="setOppHorizonFilter('swing')">7–30d Swings</button>
+                </div>
+                <div class="subtab-bar" style="margin-bottom:0;" role="group" aria-label="Filter by engine">
+                  <button class="subtab-btn active" data-opp-engine="all" onclick="setOppEngineFilter('all')">All Engines</button>
+                  <button class="subtab-btn" data-opp-engine="hl_whales" onclick="setOppEngineFilter('hl_whales')">HL Whales</button>
+                  <button class="subtab-btn" data-opp-engine="fee_breakouts" onclick="setOppEngineFilter('fee_breakouts')">Fee Breakouts</button>
+                  <button class="subtab-btn" data-opp-engine="gov_catalysts" onclick="setOppEngineFilter('gov_catalysts')">Gov Catalysts</button>
+                </div>
+              </div>
+
+              <div id="opp-scan-meta" class="meta-tag mono" style="margin-top:10px;display:inline-block;">Waiting for scan...</div>
+            </div>
+          </div>
+
+          <div id="opportunities-cards" class="opp-cards-stack" data-testid="opportunities-cards"></div>
+          <div id="opp-show-all-wrap" style="display:none;text-align:center;">
+            <button class="btn" id="btn-opp-toggle-all" onclick="toggleShowAllOpportunities()">Show All Scored Setups</button>
+          </div>
+        </div>
+
         <!-- VIEW 1: TOKEN RESEARCH -->
-        <div id="view-vault" class="center-stack">
+        <div id="view-vault" class="center-stack" style="display:none;">
           <!-- Verdict & 4-Card Investor Summary -->
           <div class="glass-shell">
             <div class="glass-inner">
@@ -1002,6 +1096,31 @@
               <div id="scoreboard-action-output" class="action-result-box mono"></div>
 
               <div style="margin-top:20px;">
+                <div class="section-head">
+                  <h3 class="section-title" style="font-size:14px;">Alpha Engine Attribution (BTC-Relative Excess Return)</h3>
+                  <span class="meta-tag mono" id="engine-perf-summary">0 locked · 0 graded</span>
+                </div>
+                <p class="section-sub" style="margin-bottom:10px;">Every Score ≥ 70 Opportunity Setup auto-locks with live entry &amp; BTC benchmark prices. Any engine with negative average excess return vs. BTC after 15+ graded calls is flagged <strong>PROBATION / PRUNE</strong>.</p>
+                <div style="overflow-x:auto;">
+                  <table class="data-table" data-testid="engine-attribution-table">
+                    <thead>
+                      <tr>
+                        <th>Alpha Engine</th>
+                        <th>Locked</th>
+                        <th>Open</th>
+                        <th>Graded</th>
+                        <th>Win Rate vs. BTC</th>
+                        <th>Avg Excess vs. BTC</th>
+                        <th>Avg Raw Return</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody id="engine-perf-table-body"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div style="margin-top:20px;">
                 <div class="section-head"><h3 class="section-title" style="font-size:14px;">Locked Forward Predictions</h3></div>
                 <div style="overflow-x:auto;">
                   <table class="data-table">
@@ -1117,7 +1236,7 @@
 
   <script>
     const state = {
-      view: 'vault',
+      view: 'opportunities',
       protocols: [],
       protoFilter: 'all',
       selectedSlug: 'aave',
@@ -1133,6 +1252,10 @@
       compareLoaded: false,
       compareSelectsInit: false,
       compareReqSeq: 0,
+      opportunitiesData: null,
+      oppHorizonFilter: 'all',
+      oppEngineFilter: 'all',
+      oppShowAll: false,
     };
 
     const CHOKEPOINT_LABELS = {
@@ -1257,8 +1380,40 @@
     }
 
     function inspectReceiptFromChip(rid) {
-      selectReceipt(rid);
+      inspectAnyReceipt(rid);
+    }
+
+    async function inspectAnyReceipt(rid) {
+      if (state.detail && state.detail.receipts && state.detail.receipts.some(x => x.receipt_id === rid)) {
+        selectReceipt(rid);
+        openDrawer('proof');
+        return;
+      }
       openDrawer('proof');
+      const body = document.getElementById('rcpt-inspector-body');
+      body.innerHTML = `<div style="color:var(--text-muted);font-size:12px;">Loading verified receipt ${esc(rid)}...</div>`;
+      try {
+        const resp = await fetch(`/api/receipts/${encodeURIComponent(rid)}`);
+        if (!resp.ok) {
+          body.innerHTML = `<div style="color:var(--state-warn);font-size:12px;">Receipt ${esc(rid)} not found.</div>`;
+          return;
+        }
+        const r = await resp.json();
+        const metricsRows = Object.entries(r.extracted_metrics || {}).map(([k, v]) =>
+          `<div class="kv-row"><span class="kv-k">${esc(k)}</span><span class="kv-v num">${esc(v)}</span></div>`
+        ).join('');
+        const stCls = r.status === 'VERIFIED' ? 'ok' : 'warn';
+        body.innerHTML = `
+          <div class="kv-row"><span class="kv-k">receipt_id</span><span class="kv-v">${esc(r.receipt_id)} <span class="flag-pill ${stCls}" style="padding:1px 7px;font-size:10.5px;margin-left:4px;">${esc(r.status)}</span></span></div>
+          <div class="kv-row"><span class="kv-k">protocol</span><span class="kv-v">${esc(r.protocol_slug || '—')}</span></div>
+          <div class="kv-row"><span class="kv-k">verifier</span><span class="kv-v">${esc(r.verifier_name || '—')}</span></div>
+          <div class="kv-row"><span class="kv-k">observed_utc</span><span class="kv-v">${esc((r.observed_at_utc || '').slice(0, 19))}</span></div>
+          <div class="kv-row"><span class="kv-k">sha256_hash</span><span class="kv-v">${esc(String(r.raw_payload_sha256 || '').slice(0, 20))}…</span></div>
+          ${metricsRows}
+        `;
+      } catch (e) {
+        body.innerHTML = `<div style="color:var(--state-crit);font-size:12px;">Error loading receipt: ${esc(String(e))}</div>`;
+      }
     }
 
     function switchView(view) {
@@ -1268,10 +1423,11 @@
         b.classList.toggle('active', active);
         b.setAttribute('aria-selected', active ? 'true' : 'false');
       });
-      ['vault', 'radar', 'compare', 'court', 'contagion', 'scoreboard', 'baselines'].forEach(v => {
+      ['opportunities', 'vault', 'radar', 'compare', 'court', 'contagion', 'scoreboard', 'baselines'].forEach(v => {
         const el = document.getElementById(`view-${v}`);
         if (el) el.style.display = (v === view) ? 'flex' : 'none';
       });
+      if (view === 'opportunities') loadOpportunities();
       if (view === 'radar') { loadPortfolio(); loadRadar(); }
       if (view === 'compare' && !state.compareLoaded) { loadComparePreset(['aave', 'compound', 'morpho']); }
       if (view === 'contagion') { loadPortfolio().catch(() => {}).finally(() => loadContagion(state.contagionOrigin)); }
@@ -1545,15 +1701,70 @@
     }
 
     async function loadScoreboard() {
-      const [ov, led] = await Promise.all([
-        (await fetch('/api/overview')).json(),
-        (await fetch('/api/ledger')).json(),
+      const [ovResp, ledResp, engResp] = await Promise.all([
+        fetch('/api/overview'),
+        fetch('/api/ledger'),
+        fetch('/api/engine-performance').catch(() => null),
       ]);
+      const [ov, led] = await Promise.all([ovResp.json(), ledResp.json()]);
       const l = ov.ledger;
       const b = ov.budget || { estimated_cost_usd: 0, hard_cap_usd: 10 };
       const chainPill = document.getElementById('ledger-chain-pill');
       chainPill.className = `flag-pill ${l.intact ? 'ok' : 'crit'}`;
       chainPill.innerHTML = `<span class="dot ${l.intact ? 'ok' : 'crit'}"></span>${l.intact ? 'Tamper-Proof Chain Intact' : 'Chain Tamper Alert'}`;
+
+      const engSummary = document.getElementById('engine-perf-summary');
+      const engBody = document.getElementById('engine-perf-table-body');
+      try {
+        if (!engResp || !engResp.ok) throw new Error(engResp ? `HTTP ${engResp.status}` : 'Network error');
+        const engPerf = await engResp.json();
+        if (engPerf.ledger_intact === false) {
+          if (engSummary) engSummary.textContent = 'LEDGER TAMPER ALERT';
+          if (engBody) {
+            engBody.innerHTML = '<tr><td colspan="8" style="color:var(--state-crit);font-weight:600;">Ledger integrity check failed — engine attribution hidden until tamper alert is resolved.</td></tr>';
+          }
+        } else {
+          if (engSummary) {
+            engSummary.textContent = `${engPerf.total_locked_setups || 0} locked · ${engPerf.total_resolved_setups || 0} graded`;
+          }
+          if (engBody) {
+            const engNames = {
+              hl_whales: 'HL Whales + Squeezes (1–3d)',
+              fee_breakouts: 'DefiLlama Fee Breakouts (7–30d)',
+              gov_catalysts: 'Governance Catalysts (7–30d)',
+              cex_flows: 'Top-Holder CEX Flows (Shadow)',
+              multi_engine: 'Multi-Engine Confluence',
+            };
+            engBody.innerHTML = (engPerf.engines || []).map(row => {
+              const stCls = row.status === 'ACTIVE' ? 'ok' : (row.status === 'PROBATION / PRUNE' ? 'crit' : 'warn');
+              const ex = row.avg_excess_vs_btc_pct !== null && row.avg_excess_vs_btc_pct !== undefined
+                ? `${Number(row.avg_excess_vs_btc_pct) > 0 ? '+' : ''}${row.avg_excess_vs_btc_pct}%`
+                : 'Pending';
+              const raw = row.avg_raw_return_pct !== null && row.avg_raw_return_pct !== undefined
+                ? `${Number(row.avg_raw_return_pct) > 0 ? '+' : ''}${row.avg_raw_return_pct}%`
+                : 'Pending';
+              const wr = row.win_rate_pct !== null && row.win_rate_pct !== undefined ? `${row.win_rate_pct}%` : 'Pending';
+              return `
+                <tr>
+                  <td><strong>${esc(engNames[row.engine] || row.engine)}</strong></td>
+                  <td class="mono num">${row.total_calls}</td>
+                  <td class="mono num">${row.open_calls}</td>
+                  <td class="mono num">${row.resolved_calls}</td>
+                  <td class="mono num">${esc(wr)}</td>
+                  <td class="mono num">${esc(ex)}</td>
+                  <td class="mono num">${esc(raw)}</td>
+                  <td><span class="flag-pill ${stCls}"><span class="dot ${stCls}"></span>${esc(row.status)}</span></td>
+                </tr>
+              `;
+            }).join('');
+          }
+        }
+      } catch (e) {
+        if (engSummary) engSummary.textContent = 'Unavailable';
+        if (engBody) {
+          engBody.innerHTML = `<tr><td colspan="8" style="color:var(--state-warn);">Engine attribution unavailable (${esc(String(e))}).</td></tr>`;
+        }
+      }
 
       document.getElementById('scoreboard-kpis').innerHTML = `
         <div class="kpi-card">
@@ -2170,13 +2381,208 @@
       `;
     }
 
+    function setOppHorizonFilter(h) {
+      state.oppHorizonFilter = h;
+      document.querySelectorAll('[data-opp-horizon]').forEach(b => b.classList.toggle('active', b.dataset.oppHorizon === h));
+      renderOpportunities();
+    }
+
+    function setOppEngineFilter(e) {
+      state.oppEngineFilter = e;
+      document.querySelectorAll('[data-opp-engine]').forEach(b => b.classList.toggle('active', b.dataset.oppEngine === e));
+      renderOpportunities();
+    }
+
+    function toggleShowAllOpportunities() {
+      state.oppShowAll = !state.oppShowAll;
+      renderOpportunities();
+    }
+
+    async function loadOpportunities() {
+      try {
+        const resp = await fetch('/api/opportunities?limit=40');
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}: ${data.detail || resp.statusText}`);
+        }
+        state.opportunitiesData = data;
+        renderOpportunities();
+      } catch (e) {
+        const box = document.getElementById('opportunities-cards');
+        if (box) box.innerHTML = `<div class="form-error" style="display:block;">Failed to load opportunities: ${esc(String(e))}</div>`;
+      }
+    }
+
+    async function triggerOpportunityScan() {
+      const btn = document.getElementById('btn-scan-opportunities');
+      if (btn) { btn.disabled = true; btn.textContent = 'Scanning $0 Feeds...'; }
+      showToast('Scanning 235 HL perps, Top-50 whales, 3,450 DefiLlama protocols & governance...', 25000);
+      try {
+        const resp = await fetch('/api/actions/scan?notify=false&use_llm=true', { method: 'POST' });
+        const data = await resp.json();
+        if (!resp.ok) {
+          showToast(`Scan blocked (HTTP ${resp.status}): ${data.detail || 'Read-only mode'}`);
+          return;
+        }
+        showToast(`Scan complete: ${data.total_setups} setups scored · ${data.locked_new_count} newly locked (>=70)`);
+        await Promise.all([loadOpportunities(), loadOverview()]);
+      } catch (e) {
+        showToast(`Opportunity scan error: ${e}`);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Scan Now'; }
+      }
+    }
+
+    function renderOpportunities() {
+      const data = state.opportunitiesData;
+      const box = document.getElementById('opportunities-cards');
+      const kpiBox = document.getElementById('opp-kpis');
+      const capPill = document.getElementById('opp-alerts-cap-pill');
+      const metaEl = document.getElementById('opp-scan-meta');
+      const showAllWrap = document.getElementById('opp-show-all-wrap');
+      const showAllBtn = document.getElementById('btn-opp-toggle-all');
+      if (!data || !box) return;
+
+      if (capPill) capPill.textContent = `Telegram Cap: ${data.daily_alerts_used || 0}/${data.daily_alerts_cap || 3} today`;
+      if (metaEl) {
+        metaEl.textContent = data.last_scan_utc
+          ? `Last $0 Scan: ${data.last_scan_utc.slice(0, 19).replace('T', ' ')} UTC`
+          : 'No scan saved yet — click Scan Now to pull live Hyperliquid, DefiLlama & Snapshot setups';
+      }
+
+      const all = data.setups || [];
+      const highCount = data.actionable_count !== undefined ? data.actionable_count : all.filter(s => Number(s.score) >= 70).length;
+      const alertCount = data.alert_grade_count !== undefined ? data.alert_grade_count : all.filter(s => Number(s.score) >= 80).length;
+      if (kpiBox) {
+        kpiBox.innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Actionable Setups (≥70)</div>
+            <div class="kpi-val num">${highCount}</div>
+            <div class="kpi-meta">${alertCount} instant-alert grade (≥80)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Locked in SHA-256 Ledger</div>
+            <div class="kpi-val num">${data.locked_count || 0}</div>
+            <div class="kpi-meta">Auto-graded vs. BTC at 3d / 14d / 30d</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total Candidates Scored</div>
+            <div class="kpi-val num">${data.total_setups || 0}</div>
+            <div class="kpi-meta">Top 5 shown above the fold</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Telegram Alert Budget</div>
+            <div class="kpi-val num">${data.daily_alerts_used || 0} / ${data.daily_alerts_cap || 3}</div>
+            <div class="kpi-meta">Hard max 3/day · 24h token cooldown</div>
+          </div>
+        `;
+      }
+
+      const filtered = all.filter(s => {
+        if (state.oppHorizonFilter === '3d' && s.horizon !== '3d') return false;
+        if (state.oppHorizonFilter === 'swing' && s.horizon === '3d') return false;
+        if (state.oppEngineFilter !== 'all' && !(s.engines_fired || [s.primary_engine]).includes(state.oppEngineFilter)) return false;
+        return true;
+      });
+
+      if (!filtered.length) {
+        if (showAllWrap) showAllWrap.style.display = 'none';
+        box.innerHTML = `
+          <div class="glass-shell">
+            <div class="glass-inner" style="text-align:center;padding:28px 20px;">
+              <div style="font-size:15px;font-weight:600;margin-bottom:6px;">No matching trade setups yet</div>
+              <p style="color:var(--text-secondary);font-size:13px;max-width:520px;margin:0 auto 14px;">
+                Click <strong>Scan Now</strong> above (or run <code class="mono">uv run crux scan</code>) to scan all 235 Hyperliquid perps, Top-50 profitable whales, 3,450 DefiLlama fee protocols, and active governance votes for $0.
+              </p>
+              <button class="btn primary" onclick="triggerOpportunityScan()">Run Live $0 Scan</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const visible = state.oppShowAll ? filtered : filtered.slice(0, 5);
+      if (showAllWrap && showAllBtn) {
+        showAllWrap.style.display = filtered.length > 5 ? 'block' : 'none';
+        showAllBtn.textContent = state.oppShowAll ? 'Show Top 5 Only' : `Show All ${filtered.length} Setups`;
+      }
+
+      const venueLabels = { hyperliquid: 'Hyperliquid ↗', tradoor: 'Tradoor ↗', jupiter: 'Jupiter ↗', defillama: 'DefiLlama ↗', snapshot: 'Snapshot ↗', forum: 'Forum ↗' };
+      box.innerHTML = visible.map(s => {
+        const dirCls = s.direction.includes('LONG') ? 'ok' : (s.direction.includes('SHORT') ? 'crit' : 'warn');
+        const scoreNum = Number(s.score || 0);
+        const scoreCls = scoreNum >= 80 ? 'high' : (scoreNum >= 70 ? 'mid' : '');
+        const px = s.reference_price_usd ? `$${Number(s.reference_price_usd).toLocaleString(undefined, { maximumFractionDigits: 4 })}` : 'n/a';
+        const unlinkedBadge = s.linkage_status === 'PERP_ONLY_UNLINKED'
+          ? '<span class="flag-pill warn" title="Auto-discovered Hyperliquid perp not linked to an audited contract in registry.yaml">PERP ONLY — UNLINKED</span>'
+          : '';
+        const lockBadge = s.locked_in_ledger
+          ? `<span class="flag-pill ok" title="Auto-locked into SHA-256 ledger (${esc(String(s.ledger_commit_hash || '').slice(0, 12))})">✓ LOCKED</span>`
+          : '';
+        const fmtProofs = (txt) => esc(txt).replace(/\s*\[(E-[a-f0-9]{12})\]\s*\.?/g, ` <button class="proof-pill" data-rid="$1" onclick="inspectAnyReceipt(this.dataset.rid)">✓ Proof</button>`);
+        const whyFmt = fmtProofs(s.why_now);
+        const bearText = s.bear_risk
+          ? fmtProofs(s.bear_risk)
+          : 'Click Scan Now to run 1-pass Blind Bear Gate-D2 check.';
+        const invText = s.invalidation?.condition ? esc(s.invalidation.condition) : '—';
+        const shadowHtml = s.cex_flow_shadow_note
+          ? `<div class="opp-shadow-note"><strong>Shadow CEX Flow Confirmation:</strong> ${fmtProofs(s.cex_flow_shadow_note)}</div>`
+          : '';
+        const linksHtml = Object.entries(s.venue_links || {}).map(([k, url]) =>
+          `<a class="btn-mini" href="${esc(url)}" target="_blank" rel="noopener">${esc(venueLabels[k] || k)}</a>`
+        ).join('');
+        const researchBtn = s.protocol_slug
+          ? `<button class="btn-mini" data-slug="${esc(s.protocol_slug)}" onclick="openTokenAndProof(this.dataset.slug, null)">Deep Audit</button>`
+          : '';
+        const primaryRid = (s.receipt_ids || [])[0];
+        const proofBtn = primaryRid
+          ? `<button class="proof-pill" data-rid="${esc(primaryRid)}" onclick="inspectAnyReceipt(this.dataset.rid)">✓ Receipt ${esc(primaryRid.slice(0, 8))}</button>`
+          : '';
+        return `
+          <article class="opp-card" data-testid="opportunity-card">
+            <div class="opp-card-head">
+              <div class="opp-card-title">
+                <span class="flag-pill ${dirCls}"><span class="dot ${dirCls}"></span>${esc(s.direction)}</span>
+                <span class="opp-symbol">${esc(s.asset_symbol)}</span>
+                <span style="color:var(--text-secondary);font-size:13px;">${esc(s.display_name)}</span>
+                <span class="meta-tag mono">${esc(s.horizon)}</span>
+                <span class="meta-tag mono">${esc(s.primary_engine)}</span>
+                ${unlinkedBadge}
+                ${lockBadge}
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="meta-tag mono num">Ref ${esc(px)}</span>
+                <span class="opp-score-badge mono num ${scoreCls}">${esc(s.score)}<span style="font-size:11px;opacity:0.7;">/100</span></span>
+              </div>
+            </div>
+            <div class="opp-why">${whyFmt}</div>
+            <div class="opp-grid-2">
+              <div class="opp-box bear">
+                <div class="opp-box-label">Blind Bear — How This Fails ${s.bear_gate_d2_passed ? '· Gate D2 ✓' : ''}</div>
+                <div>${bearText}</div>
+              </div>
+              <div class="opp-box">
+                <div class="opp-box-label">Invalidation Trigger</div>
+                <div>${invText}</div>
+              </div>
+            </div>
+            ${shadowHtml}
+            <div class="opp-footer">
+              <div class="opp-links">${linksHtml}${researchBtn}</div>
+              <div class="opp-links">${proofBtn}</div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
     (async function init() {
       try {
         if (localStorage.getItem('crux_hide_guide') === '1') {
           document.getElementById('welcome-strip').style.display = 'none';
         }
       } catch {}
-      await Promise.all([loadOverview(), loadProtocols(), loadWatchdogStatus(), loadPortfolio()]);
+      await Promise.all([loadOpportunities(), loadOverview(), loadProtocols(), loadWatchdogStatus(), loadPortfolio()]);
       await reloadProtocolDetail();
     })();
   </script>

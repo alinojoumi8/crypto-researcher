@@ -225,3 +225,49 @@ def test_dashboard_portfolio_radar_compare_and_morning_brief(tmp_path: Path) -> 
     # Aave sits 2nd in the request order yet leads both real TVL and annualized fees
     assert cmp_data["leaders"]["real_tvl"] == "aave"
     assert cmp_data["leaders"]["annualized_fees"] == "aave"
+
+    # 5. Opportunities & Engine Attribution endpoints respond cleanly
+    r_opp = client.get("/api/opportunities")
+    assert r_opp.status_code == 200
+    assert r_opp.json()["daily_alerts_cap"] == 3
+
+    r_eng = client.get("/api/engine-performance")
+    assert r_eng.status_code == 200
+    assert r_eng.json()["ledger_intact"] is True
+    assert len(r_eng.json()["engines"]) >= 4
+
+
+def test_dashboard_public_readonly_middleware_blocks_mutations_with_403(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """Slice 5: CRUX_PUBLIC_READONLY=1 must allow GET reads and fail-closed HTTP 403 on mutations without token."""
+    monkeypatch.setenv("CRUX_PUBLIC_READONLY", "1")
+    monkeypatch.setenv("CRUX_ADMIN_TOKEN", "super-secret-admin-token")
+
+    app = create_dashboard_app(
+        vault_dir=Path("crux-vault"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        db_path=tmp_path / "crux.db",
+        shadow_db_path=tmp_path / "shadow.db",
+    )
+    client = TestClient(app)
+
+    # Read endpoints remain publicly shareable
+    assert client.get("/").status_code == 200
+    assert client.get("/api/opportunities").status_code == 200
+    assert client.get("/api/engine-performance").status_code == 200
+
+    # Mutating endpoints blocked with 403 without admin token
+    r_blocked = client.put("/api/portfolio/aave", json={"status": "holding"})
+    assert r_blocked.status_code == 403
+    assert client.post("/api/actions/scan").status_code == 403
+    assert client.post("/api/actions/watchdog/toggle", json={"enabled": True}).status_code == 403
+
+    # Valid admin Bearer token is permitted cleanly
+    r_allowed = client.put(
+        "/api/portfolio/aave",
+        json={"status": "holding", "notes": "admin"},
+        headers={"Authorization": "Bearer super-secret-admin-token"},
+    )
+    assert r_allowed.status_code == 200

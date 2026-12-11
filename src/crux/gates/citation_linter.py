@@ -18,8 +18,8 @@ from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 _METRIC_RE = re.compile(
     r"(?P<full>"
     r"(?P<dollar>\$\s*[0-9][0-9,]*(?:\.[0-9]+)?(?:\s*[KMBTkmbt])?)"
-    r"|(?P<pct>(?<!\+-)(?<!±)[0-9][0-9,]*(?:\.[0-9]+)?\s*%)"
-    r"|(?P<bps>[0-9][0-9,]*(?:\.[0-9]+)?\s*bps\b)"
+    r"|(?P<pct>(?<!\+-)(?<!±)(?<![0-9A-Za-z])(?:(?<!\+)-)?[0-9][0-9,]*(?:\.[0-9]+)?\s*%)"
+    r"|(?P<bps>(?<![0-9A-Za-z])(?:(?<!\+)-)?[0-9][0-9,]*(?:\.[0-9]+)?\s*bps\b)"
     r")"
 )
 _RECEIPT_TAG_RE = re.compile(r"\[(E-[a-f0-9]{12})\]")

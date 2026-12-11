@@ -15,8 +15,12 @@ from ..dashboard.analytics import (
     load_protocol_discrepancies,
     load_protocol_receipts,
 )
-from ..ledger.resolver import resolve_open_predictions
-from ..ledger.scoring import ResolvedForecast, compute_calibration_report
+from ..ledger.resolver import resolve_open_opportunities, resolve_open_predictions
+from ..ledger.scoring import (
+    ResolvedForecast,
+    compute_calibration_report,
+    compute_engine_attribution,
+)
 from ..ledger.store import HashChainLedger, LedgerTamperError
 from ..ratchet.contagion_graph import ContagionGraph
 from ..registry import load_registry
@@ -106,6 +110,7 @@ def build_daily_morning_brief(
     db_path: Path = Path(".crux-runtime/crux.db"),
     graded_count: int = 0,
     checked_count: int = 0,
+    graded_opp_count: int = 0,
 ) -> tuple[str, list[str], dict[str, Any]]:
     """Build a crisp <=120-word Telegram Morning Brief + structured metadata (deterministic, zero LLM)."""
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -113,11 +118,14 @@ def build_daily_morning_brief(
     store = BiTemporalStore(db_path)
     budget = store.get_daily_budget()
 
-    # Read ledger calibration summary cleanly
+    # Read ledger calibration + opportunity engine attribution cleanly
     ledger = HashChainLedger(ledger_path)
     commits_count = 0
     resolved_count = 0
     brier_txt = "pending"
+    opp_commits_count = 0
+    opp_resolved_count = 0
+    opp_excess_txt = "calibrating"
     try:
         commits, resolutions = ledger.list_commits_and_resolutions()
         commits_count = len(commits)
@@ -139,18 +147,48 @@ def build_daily_morning_brief(
         if resolved_count > 0:
             cal = compute_calibration_report(resolved_forecasts)
             brier_txt = f"Brier {cal.brier_model} (BSS {cal.brier_skill_score})"
+
+        opp_commits, opp_resolutions = ledger.list_opportunity_commits_and_resolutions()
+        opp_commits_count = len(opp_commits)
+        opp_resolved_count = len(opp_resolutions)
+        if opp_resolved_count > 0:
+            avg_ex = (
+                sum((Decimal(str(r["excess_vs_btc_pct"])) for r in opp_resolutions), Decimal("0"))
+                / Decimal(opp_resolved_count)
+            ).quantize(Decimal("0.01"))
+            sign = "+" if avg_ex > 0 else ""
+            opp_excess_txt = f"{sign}{avg_ex}% avg vs BTC"
+            _ = compute_engine_attribution(opp_commits, opp_resolutions)
     except LedgerTamperError:
         brier_txt = "LEDGER TAMPER ALERT"
+
+    raw_open_opps = store.list_opportunity_setups(status="OPEN", min_score=Decimal("70"), limit=10)
+    # Fail-closed: only surface setups with verified Gate D2 check & non-empty receipt IDs in Telegram brief
+    active_opps = [
+        o
+        for o in raw_open_opps
+        if o.get("locked_in_ledger") and o.get("bear_gate_d2_passed") and (o.get("receipt_ids") or [])
+    ][:3]
 
     receipt_ids: list[str] = []
     lines: list[str] = [f"CRUX Morning Brief ({today_str} UTC)"]
 
+    if active_opps:
+        opp_bits = []
+        for o in active_opps[:3]:
+            opp_bits.append(f"{o['asset_symbol']} {o['direction']} {o['score']} ({o['horizon']})")
+            for rid in (o.get("receipt_ids") or [])[:1]:
+                receipt_ids.append(str(rid))
+        lines.append("Top setups (>=70): " + "; ".join(opp_bits) + ".")
+    else:
+        lines.append("Top setups (>=70): none active yet (run crux scan).")
+
     if portfolio["counts"]["total"] > 0:
         c = portfolio["counts"]
         lines.append(
-            f"Portfolio ({c['total']} pinned): {c['high']} High Risk, {c['caution']} Caution, {c['low']} Low Risk."
+            f"Portfolio ({c['total']} pinned): {c['high']} High, {c['caution']} Caution, {c['low']} Low."
         )
-        flagged = [h for h in portfolio["holdings"] if h["risk_level"] in {"high", "caution"}][:3]
+        flagged = [h for h in portfolio["holdings"] if h["risk_level"] in {"high", "caution"}][:2]
         for h in flagged:
             top_f = h["red_flags"][0] if h["red_flags"] else None
             if top_f and top_f.get("receipt_id"):
@@ -160,17 +198,20 @@ def build_daily_morning_brief(
         if portfolio["shared_domino_risks"]:
             top_cp = portfolio["shared_domino_risks"][0]
             lines.append(
-                f"Domino risk: {top_cp['chokepoint']} hits {top_cp['affected_count']} pinned tokens ({', '.join(top_cp['affected_protocols'][:4])})."
+                f"Domino: {top_cp['chokepoint']} hits {top_cp['affected_count']} pinned."
             )
     else:
-        lines.append("Portfolio: 0 tokens pinned yet (star tokens in Crux to monitor holdings).")
+        lines.append("Portfolio: 0 tokens pinned.")
 
     lines.append(
-        f"Track record: {commits_count} locked, {resolved_count} graded ({graded_count} new/{checked_count} checked), {brier_txt}."
+        f"Alpha ledger: {opp_commits_count} locked, {opp_resolved_count} graded ({graded_opp_count} new, {opp_excess_txt})."
+    )
+    lines.append(
+        f"Court: {commits_count} locked, {resolved_count} graded ({graded_count}/{checked_count}), {brier_txt}."
     )
     spend_d = Decimal(str(budget.get("estimated_cost_usd", 0))).quantize(Decimal("0.001"))
     cap_d = Decimal(str(budget.get("hard_cap_usd", 10))).quantize(Decimal("0.01"))
-    lines.append(f"AI spend today: ${spend_d} / ${cap_d} cap.")
+    lines.append(f"AI spend: ${spend_d}/${cap_d}.")
 
     brief_text = "\n".join(lines)
     # Enforce <=120-word Telegram Delta Brief cap cleanly
@@ -184,8 +225,12 @@ def build_daily_morning_brief(
         "shared_domino_risks": portfolio["shared_domino_risks"][:3],
         "graded_count": graded_count,
         "checked_count": checked_count,
+        "graded_opp_count": graded_opp_count,
         "commits_count": commits_count,
         "resolved_count": resolved_count,
+        "opp_commits_count": opp_commits_count,
+        "opp_resolved_count": opp_resolved_count,
+        "active_opportunities_count": len(active_opps),
     }
 
 
@@ -206,6 +251,7 @@ async def run_daily_autopilot(
     async with _AUTOPILOT_LOCK:
         graded_count = 0
         checked_count = 0
+        graded_opp_count = 0
         if commit_resolutions:
             previews = await resolve_open_predictions(
                 ledger_path=ledger_path,
@@ -215,12 +261,19 @@ async def run_daily_autopilot(
             )
             checked_count = len(previews)
             graded_count = sum(1 for p in previews if p.due and p.outcome is not None)
+            graded_opps = await resolve_open_opportunities(
+                ledger_path=ledger_path,
+                db_path=db_path,
+                dry_run=False,
+            )
+            graded_opp_count = len(graded_opps)
         brief_text, receipt_ids, meta = build_daily_morning_brief(
             vault_dir=vault_dir,
             ledger_path=ledger_path,
             db_path=db_path,
             graded_count=graded_count,
             checked_count=checked_count,
+            graded_opp_count=graded_opp_count,
         )
 
         store = BiTemporalStore(db_path)

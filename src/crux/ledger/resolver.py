@@ -8,8 +8,8 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from decimal import Decimal
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -46,6 +46,7 @@ from ..verifiers.evm_proxy_admin_audit import run_evm_proxy_admin_audit
 from ..verifiers.protocol_economics_audit import run_protocol_economics_audit
 from ..verifiers.solana_mint_authority_audit import run_solana_mint_authority_audit
 from .oracle_templates import evaluate_oracle_template
+from .scoring import compute_opportunity_return_metrics
 from .store import HashChainLedger
 
 _ORACLE_ADAPTER: TypeAdapter[OracleTemplate] = TypeAdapter(OracleTemplate)
@@ -73,7 +74,11 @@ class ResolutionPreview:
 
 
 def _fallback_asset(protocol_slug: str, chain_id: str = "market:oracle") -> CanonicalAsset:
-    return CanonicalAsset(protocol_slug=protocol_slug, chain_id=chain_id, token_address=f"native:{protocol_slug}")
+    clean_slug = "".join(ch if (ch.isalnum() or ch == "-") else "-" for ch in protocol_slug.lower()).strip("-") or "unknown"
+    native_sym = "".join(ch for ch in protocol_slug.upper() if ch.isalnum() or ch in {"_", "-"})[:16]
+    if len(native_sym) < 2:
+        native_sym = (native_sym + "XX")[:2]
+    return CanonicalAsset(protocol_slug=clean_slug[:64], chain_id=chain_id, token_address=f"native:{native_sym}")
 
 
 def classify_snapshot_outcome(
@@ -565,3 +570,211 @@ async def resolve_open_predictions(
             results.append(ResolutionPreview(cid, pid, slug, is_due, p["resolve_at_utc"], outcome, rid, note))
 
     return results
+
+
+async def _fetch_live_spot_price_usd(
+    symbol: str,
+    *,
+    hl_prices: dict[str, Decimal],
+) -> Decimal | None:
+    """Resolve live USD mark/last price for an asset symbol from Hyperliquid or Binance."""
+    sym = symbol.strip().upper()
+    if sym in hl_prices and hl_prices[sym] > Decimal("0"):
+        return hl_prices[sym]
+    pair = sym if sym.endswith(("USDT", "USDC")) else f"{sym}USDT"
+    try:
+        resp = await proxy_aware_get(
+            f"https://api.binance.com/api/v3/ticker/price?symbol={pair}",
+            allow_hosts={"api.binance.com"},
+            timeout_s=10.0,
+        )
+        if resp.status_code == 200 and isinstance(resp.data, dict) and resp.data.get("price"):
+            px = Decimal(str(resp.data["price"]))
+            if px > Decimal("0"):
+                return px
+    except Exception:
+        pass
+    return None
+
+
+MAX_OPPORTUNITY_RESOLUTION_LATENESS_HOURS = 48
+
+
+async def resolve_open_opportunities(
+    *,
+    ledger_path: Path,
+    db_path: Path = Path(".crux-runtime/crux.db"),
+    dry_run: bool = False,
+    now: datetime | None = None,
+    price_overrides: dict[str, Decimal] | None = None,
+    max_lateness_hours: int = MAX_OPPORTUNITY_RESOLUTION_LATENESS_HOURS,
+) -> list[dict[str, Any]]:
+    """Grade all due locked OpportunitySetups idempotently on BTC-relative excess & raw USD return."""
+    from ..opportunities.universe import fetch_hyperliquid_perp_universe
+    from ..storage.bitemporal import BiTemporalStore
+
+    ref_now = now or datetime.now(timezone.utc)
+    now_iso = ref_now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    store = BiTemporalStore(db_path)
+    ledger = HashChainLedger(ledger_path)
+
+    # Fetch ALL due locked setups oldest-due first (never truncated by a 200-row cap)
+    due_rows = store.list_due_locked_opportunities(now=ref_now)
+    if not due_rows:
+        return []
+
+    # Load existing ledger resolutions upfront so commits are strictly idempotent across retries/crashes
+    _, existing_resolutions = ledger.list_opportunity_commits_and_resolutions()
+    existing_res_by_id: dict[str, dict[str, Any]] = {
+        str(r["setup_id"]): r for r in existing_resolutions if "setup_id" in r
+    }
+
+    hl_prices: dict[str, Decimal] = dict(price_overrides or {})
+    if not hl_prices:
+        try:
+            all_mkts, _, _, _ = await fetch_hyperliquid_perp_universe(min_day_vol_usd=Decimal("0"))
+            for coin, mkt in all_mkts.items():
+                hl_prices[coin] = mkt.mark_price_usd
+        except Exception:
+            pass
+
+    btc_exit = await _fetch_live_spot_price_usd("BTC", hl_prices=hl_prices)
+
+    graded: list[dict[str, Any]] = []
+    for row in due_rows:
+        sid = str(row.get("setup_id") or "")
+        # 1. Idempotency recovery: if already resolved in append-only ledger, reconcile SQLite without re-committing
+        if sid in existing_res_by_id:
+            prev = existing_res_by_id[sid]
+            if not dry_run:
+                try:
+                    store.mark_opportunity_resolved(
+                        setup_id=sid,
+                        resolved_at_utc=ref_now,
+                        exit_price_usd=Decimal(str(prev["exit_price_usd"])),
+                        btc_exit_price_usd=Decimal(str(prev["btc_exit_price_usd"])),
+                        raw_return_pct=Decimal(str(prev["raw_return_pct"])),
+                        excess_vs_btc_pct=Decimal(str(prev["excess_vs_btc_pct"])),
+                        outcome=int(prev["outcome"]),
+                        resolution_receipt_id=str(prev["evidence_receipt_id"]),
+                    )
+                except (ValueError, InvalidOperation, KeyError):
+                    pass
+            continue
+
+        # 2. Per-row validation & over-horizon lateness guard (one bad row never aborts remaining rows)
+        try:
+            res_dt = datetime.fromisoformat(str(row["resolve_at_utc"]).replace("Z", "+00:00"))
+            if res_dt.tzinfo is None:
+                res_dt = res_dt.replace(tzinfo=timezone.utc)
+        except (ValueError, KeyError, TypeError):
+            continue
+
+        if ref_now - res_dt > timedelta(hours=max_lateness_hours):
+            if not dry_run:
+                store.mark_opportunity_stale(setup_id=sid, resolved_at_utc=ref_now)
+            continue
+
+        if btc_exit is None or btc_exit <= Decimal("0"):
+            continue
+
+        entry_raw = row.get("reference_price_usd")
+        btc_entry_raw = row.get("btc_benchmark_price_usd")
+        if entry_raw is None or btc_entry_raw is None:
+            continue
+        try:
+            entry_px = Decimal(str(entry_raw))
+            btc_entry = Decimal(str(btc_entry_raw))
+            if entry_px <= Decimal("0") or btc_entry <= Decimal("0"):
+                continue
+        except (InvalidOperation, ValueError):
+            continue
+
+        exit_px = await _fetch_live_spot_price_usd(str(row["asset_symbol"]), hl_prices=hl_prices)
+        if exit_px is None or exit_px <= Decimal("0"):
+            continue
+
+        try:
+            raw_ret, excess_ret, outcome = compute_opportunity_return_metrics(
+                direction=str(row["direction"]),
+                entry_price_usd=entry_px,
+                exit_price_usd=exit_px,
+                btc_entry_price_usd=btc_entry,
+                btc_exit_price_usd=btc_exit,
+            )
+        except (ValueError, InvalidOperation):
+            continue
+
+        payload = json.dumps(
+            {
+                "setup_id": sid,
+                "asset_symbol": row["asset_symbol"],
+                "entry_price_usd": str(entry_px),
+                "exit_price_usd": str(exit_px),
+                "btc_entry_price_usd": str(btc_entry),
+                "btc_exit_price_usd": str(btc_exit),
+                "raw_return_pct": str(raw_ret),
+                "excess_vs_btc_pct": str(excess_ret),
+                "outcome": outcome,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+        rid, psha = EvidenceReceipt.make_receipt_id(payload, "resolver.py:opportunity", now_iso)
+        rcpt = EvidenceReceipt(
+            receipt_id=rid,
+            canonical_asset=_fallback_asset(str(row.get("protocol_slug") or row["asset_symbol"]).lower(), chain_id="perp:hyperliquid"),
+            verifier_name="resolver.py",
+            script_sha256=_SCRIPT_SHA,
+            source_id=f"opportunity_resolution:{row['asset_symbol']}",
+            block_or_bar_ts=now_iso,
+            status=EvidenceStatus.VERIFIED,
+            raw_payload_sha256=psha,
+            extracted_metrics={
+                "entry_price_usd": str(entry_px),
+                "exit_price_usd": str(exit_px),
+                "btc_entry_price_usd": str(btc_entry),
+                "btc_exit_price_usd": str(btc_exit),
+                "raw_return_pct": str(raw_ret),
+                "excess_vs_btc_pct": str(excess_ret),
+            },
+        )
+        if not dry_run:
+            store.upsert_receipt(rcpt)
+            ledger.commit_opportunity_resolution(
+                setup_id=sid,
+                primary_engine=str(row["primary_engine"]),
+                asset_symbol=str(row["asset_symbol"]),
+                direction=str(row["direction"]),
+                horizon=str(row["horizon"]),
+                entry_price_usd=str(entry_px),
+                exit_price_usd=str(exit_px),
+                btc_entry_price_usd=str(btc_entry),
+                btc_exit_price_usd=str(btc_exit),
+                raw_return_pct=str(raw_ret),
+                excess_vs_btc_pct=str(excess_ret),
+                outcome=outcome,
+                evidence_receipt_id=rid,
+            )
+            store.mark_opportunity_resolved(
+                setup_id=sid,
+                resolved_at_utc=ref_now,
+                exit_price_usd=exit_px,
+                btc_exit_price_usd=btc_exit,
+                raw_return_pct=raw_ret,
+                excess_vs_btc_pct=excess_ret,
+                outcome=outcome,
+                resolution_receipt_id=rid,
+            )
+        graded.append(
+            {
+                "setup_id": sid,
+                "asset_symbol": row["asset_symbol"],
+                "primary_engine": row["primary_engine"],
+                "direction": row["direction"],
+                "raw_return_pct": str(raw_ret),
+                "excess_vs_btc_pct": str(excess_ret),
+                "outcome": outcome,
+                "receipt_id": rid,
+            }
+        )
+    return graded

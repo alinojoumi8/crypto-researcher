@@ -264,3 +264,46 @@ async def test_live_all_oracle_resolvers_no_stubs() -> None:
     g_obs, g_rcpt, _ = await _fetch_live_observation(g_tmpl, protocol_slug="aave", vault_dir=vault)
     assert g_obs is not None and g_rcpt is not None and g_rcpt.status == EvidenceStatus.VERIFIED
     assert evaluate_oracle_template(g_tmpl, g_obs) in (0, 1)
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_live_opportunities_engine_universe_core_trio_and_shadow_cex_flows(tmp_path: Path) -> None:
+    """Gate V7.2 (ZERO MOCKS): Live $0 Opportunities scan across Hyperliquid, DefiLlama, Snapshot & HyperSync."""
+    from crux.opportunities.cex_flows import fetch_evm_24h_cex_flows
+    from crux.opportunities.scorer import run_opportunity_scan
+    from crux.opportunities.universe import (
+        fetch_defillama_fee_universe,
+        fetch_hyperliquid_perp_universe,
+    )
+
+    # 1. Live bulk universes
+    all_hl, liq_hl, btc_px, _ = await fetch_hyperliquid_perp_universe()
+    assert len(all_hl) >= 100
+    assert len(liq_hl) >= 15
+    assert btc_px is not None and btc_px > Decimal("10000")
+
+    all_llama, liq_llama, _ = await fetch_defillama_fee_universe()
+    assert len(all_llama) >= 500
+    assert len(liq_llama) >= 20
+
+    # 2. Full live scan (deterministic Blind Bear + auto-lock into temp ledger/db)
+    scan_res = await run_opportunity_scan(
+        vault_dir=Path("crux-vault"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        db_path=tmp_path / "crux.db",
+        use_llm_bear=False,
+        notify=False,
+        use_whale_cache=False,
+        include_cex_flows=False,
+    )
+    assert scan_res.btc_benchmark_price_usd is not None
+    assert scan_res.engine_meta["hl_universe_total"] >= 100
+    assert len(scan_res.setups) >= 1
+
+    # 3. Live shadow CEX flows probe via Envio HyperSync on Ethereum USDC/AAVE
+    reg = load_registry(Path("crux-vault"))
+    summary, rcpt = await fetch_evm_24h_cex_flows(entry=reg["aave"], vault_dir=Path("crux-vault"))
+    if rcpt is not None:
+        assert rcpt.status == EvidenceStatus.VERIFIED
+        assert summary is not None
