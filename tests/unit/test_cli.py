@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -9,17 +10,20 @@ from typer.testing import CliRunner
 from crux.cli import app
 
 runner = CliRunner()
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def test_cli_help_and_core_subcommands_wire_cleanly(tmp_path: Path) -> None:
-    res_help = runner.invoke(app, ["--help"])
+    env = {"NO_COLOR": "1", "TERM": "dumb"}
+    res_help = runner.invoke(app, ["--help"], env=env)
     assert res_help.exit_code == 0, res_help.output
+    help_plain = _ANSI_RE.sub("", res_help.output)
     for cmd in ("audit", "court", "watch", "resolve", "score", "brief", "scan", "verify-vault", "dashboard"):
-        assert cmd in res_help.output
+        assert cmd in help_plain
 
-    res_scan_help = runner.invoke(app, ["scan", "--help"])
+    res_scan_help = runner.invoke(app, ["scan", "--help"], env=env)
     assert res_scan_help.exit_code == 0, res_scan_help.output
-    assert "--notify" in res_scan_help.output
+    assert "--notify" in _ANSI_RE.sub("", res_scan_help.output)
 
     # Score on empty ledger runs cleanly with exit code 0
     res_score = runner.invoke(app, ["score", "--ledger-path", str(tmp_path / "ledger.jsonl")])
