@@ -91,6 +91,8 @@ class WatchdogToggleRequest(BaseModel):
     enabled: bool
     interval_sec: int = Field(default=300, ge=30, le=86400)
     slugs: list[str] | None = None
+    scope: Literal["portfolio", "selected", "all"] = "portfolio"
+    selected_slug: str | None = None
     notify: bool = True
 
 
@@ -125,6 +127,8 @@ class WatchdogLoopController:
         self.running: bool = False
         self.interval_sec: int = 300
         self.slugs: list[str] | None = None
+        self.scope: str = "portfolio"
+        self.selected_slug: str | None = None
         self.notify: bool = True
         self.cycles_completed: int = 0
         self.last_run_utc: str | None = None
@@ -168,17 +172,34 @@ class WatchdogLoopController:
             }
         )
 
+    def _resolve_target_slugs(self, store: BiTemporalStore) -> list[str] | None:
+        """Resolve which tokens 24/7 Watchdog should monitor based on explicit slugs or chosen scope."""
+        if self.slugs is not None:
+            return self.slugs
+        if self.scope == "all":
+            return None
+        if self.scope == "selected" and self.selected_slug:
+            return [self.selected_slug]
+        # Default 'portfolio' scope: monitor pinned Portfolio tokens, falling back to selected token (never blind all-50 spam!)
+        pinned = [row["protocol_slug"] for row in store.list_portfolio()]
+        if pinned:
+            return pinned
+        if self.selected_slug:
+            return [self.selected_slug]
+        return ["aave"]
+
     async def _loop(self) -> None:
         try:
             while self.running:
                 try:
                     store = BiTemporalStore(self.db_path)
                     pipe = MaterialityFilterPipeline(store)
+                    target_slugs = self._resolve_target_slugs(store)
                     res = await execute_watch_sweep_with_actions(
                         store=store,
                         pipeline=pipe,
                         vault_dir=self.vault_dir,
-                        slugs=self.slugs,
+                        slugs=target_slugs,
                         llm_patch=False,
                         dry_run=not self.notify,
                     )
@@ -191,7 +212,7 @@ class WatchdogLoopController:
                         "alerts_sent": res.alerts_sent,
                         "btc_delta_pct": res.btc_delta_pct,
                     }
-                    self.record_cycle(summary, source="daemon_loop", slugs=self.slugs)
+                    self.record_cycle(summary, source="daemon_loop", slugs=target_slugs)
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -259,9 +280,19 @@ class WatchdogLoopController:
         except asyncio.CancelledError:
             return
 
-    async def start(self, *, interval_sec: int = 300, slugs: list[str] | None = None, notify: bool = True) -> None:
+    async def start(
+        self,
+        *,
+        interval_sec: int = 300,
+        slugs: list[str] | None = None,
+        scope: str = "portfolio",
+        selected_slug: str | None = None,
+        notify: bool = True,
+    ) -> None:
         self.interval_sec = interval_sec
         self.slugs = slugs
+        self.scope = scope
+        self.selected_slug = selected_slug
         self.notify = notify
         if self.running and self._task and not self._task.done():
             await self.stop()
@@ -286,7 +317,8 @@ class WatchdogLoopController:
         return {
             "running": self.running,
             "interval_sec": self.interval_sec,
-            "slugs": self.slugs,
+            "slugs": self._resolve_target_slugs(store),
+            "scope": self.scope,
             "cycles_completed": self.cycles_completed,
             "last_run_utc": self.last_run_utc,
             "last_error": self.last_error,
@@ -887,7 +919,13 @@ def create_dashboard_app(
     @app.post("/api/actions/watchdog/toggle")
     async def api_watchdog_toggle(req: WatchdogToggleRequest) -> dict[str, Any]:
         if req.enabled:
-            await watchdog_ctrl.start(interval_sec=req.interval_sec, slugs=req.slugs, notify=req.notify)
+            await watchdog_ctrl.start(
+                interval_sec=req.interval_sec,
+                slugs=req.slugs,
+                scope=req.scope,
+                selected_slug=req.selected_slug,
+                notify=req.notify,
+            )
         else:
             await watchdog_ctrl.stop()
         store = BiTemporalStore(db_path)

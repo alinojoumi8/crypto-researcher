@@ -225,6 +225,43 @@ async def test_fastpath_wiki_patcher_is_unconditionally_gated_by_gate_d2(tmp_pat
         dry_run=True,
     )
     assert deliv.word_count <= 120 and store.count_recent_alerts(hours=24) == 1
+    # Verify plain-English Telegram formatting (zero raw snake_case keys or backticks)
+    assert "net_deduplicated_tvl_usd" not in good.brief_text
+    assert "`" not in good.brief_text
+    assert "Real TVL" in good.brief_text
+    assert "Why it matters:" in good.brief_text
+
+    # Verify M-suffix USD formatting ($2.000M -> $1.000M) also clears Universal Gate D2 cleanly
+    rcpt_m = _sample_receipt(tvl="1000000.00")
+    ev_m = WatchEvent(
+        event_id="EV-patch-m",
+        protocol_slug="aave",
+        domain="economics_tvl",
+        claim_key="net_deduplicated_tvl_usd",
+        old_value="2000000.00",
+        new_value="1000000.00",
+        materiality_z=4.0,
+        receipt=rcpt_m,
+    )
+    good_m = await apply_surgical_wiki_patch(entry=entry, event=ev_m, store=store, vault_dir=vault, use_llm=False)
+    assert good_m.committed is True and "$1.000M" in good_m.brief_text
+
+
+def test_watchdog_directional_noise_filter_suppresses_benign_improvements_and_tiny_funding() -> None:
+    """Ensure benign depth/slippage improvements & routine +/-1 bps funding noise never spam Telegram."""
+    from crux.daemon.watchers import _is_material_directional_change
+
+    # Orderbook depth improving ($37K -> $55K) -> suppressed; sharp drop (-55%) -> admitted
+    assert _is_material_directional_change("cex_depth_plus_minus_2pct_usd", "37381.89", "55505.31", Decimal("48.5")) is False
+    assert _is_material_directional_change("cex_depth_plus_minus_2pct_usd", "114894.27", "51613.88", Decimal("-55.1")) is True
+
+    # Slippage improving (387 -> 202 bps) -> suppressed; sharp worsening (335 -> 610 bps) -> admitted
+    assert _is_material_directional_change("sell_impact_250k_bps", "387.9", "202.9", Decimal("-47.7")) is False
+    assert _is_material_directional_change("sell_impact_250k_bps", "335.3", "610.9", Decimal("82.2")) is True
+
+    # Tiny routine funding wiggle (-0.77 -> -1.43 bps) -> suppressed; extreme funding (0.5 -> -6.2 bps) -> admitted
+    assert _is_material_directional_change("hl_funding_8h_bps", "-0.77", "-1.43", Decimal("85.7")) is False
+    assert _is_material_directional_change("hl_funding_8h_bps", "0.50", "-6.20", Decimal("-1340.0")) is True
 
 
 def test_x402_proxy_spend_guard_and_tradoor_readonly_boundary() -> None:

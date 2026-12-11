@@ -112,24 +112,36 @@ def _truncate_preserving_citation(text: str, *, max_chars: int, fallback_rid: st
     return f"{cut}... {tag}"
 
 
+_ENGINE_LABELS: dict[str, str] = {
+    "hl_whales": "Hyperliquid Whales",
+    "fee_breakouts": "Fee Breakout",
+    "gov_catalysts": "Governance Catalyst",
+    "cex_flows": "CEX Flow",
+    "multi_engine": "Multi-Engine Confluence",
+}
+
+
 def format_opportunity_alert_brief(setup: OpportunitySetup) -> str:
-    """Format a Gate-D2-safe <=120-word Telegram Setup Card ping preserving line breaks & citations."""
+    """Format a plain-English, Gate-D2-safe <=120-word Telegram Setup Card ping."""
     rid = setup.receipt_ids[0]
     px = f"${setup.reference_price_usd} [{rid}]" if setup.reference_price_usd is not None else "n/a"
     link = next(iter(setup.venue_links.values()), "")
+    eng_lbl = _ENGINE_LABELS.get(setup.primary_engine.value, setup.primary_engine.value)
+    icon = "🟢" if "LONG" in setup.direction.value else ("🔴" if "SHORT" in setup.direction.value else "🟡")
     why = _truncate_preserving_citation(setup.why_now, max_chars=170, fallback_rid=rid)
     bear_src = setup.bear_risk or "Review invalidation trigger before sizing."
     bear = _truncate_preserving_citation(bear_src, max_chars=150, fallback_rid=rid)
     inv = _truncate_preserving_citation(setup.invalidation.condition, max_chars=110, fallback_rid=rid)
     lines = [
-        f"CRUX ALPHA [{setup.direction.value}] {setup.asset_symbol} | Score {setup.score}/100 ({setup.horizon.value})",
-        f"Ref Price: {px} | Engine: {setup.primary_engine.value}",
-        f"Why: {why}",
-        f"Bear Risk: {bear}",
-        f"Invalidation: {inv}",
+        f"{icon} CRUX SETUP — {setup.asset_symbol} ({setup.direction.value})",
+        f"Score: {setup.score}/100 · Horizon: {setup.horizon.value} · Signal: {eng_lbl}",
+        f"Ref Price: {px}",
+        f"Why now: {why}",
+        f"Main risk: {bear}",
+        f"Exit / Invalidation: {inv}",
     ]
     if link:
-        lines.append(f"Venue: {link}")
+        lines.append(f"Trade / Chart: {link}")
     # Trim optional lines cleanly if total words > 118 without ever splitting citation tags or losing newlines
     while len("\n".join(lines).split()) > 118 and len(lines) > 3:
         lines.pop()
