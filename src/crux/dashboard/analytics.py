@@ -75,11 +75,13 @@ def load_protocol_receipts(vault_dir: Path, slug: str) -> list[EvidenceReceipt]:
     if not rcpt_dir.exists():
         return []
     out: list[EvidenceReceipt] = []
-    for p in sorted(rcpt_dir.glob("E-*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+    for p in rcpt_dir.glob("E-*.json"):
         try:
             out.append(EvidenceReceipt.model_validate_json(p.read_text(encoding="utf-8")))
         except Exception:
             continue
+    # Sort deterministically by verified observed_at_utc (never filesystem st_mtime, which ties on git checkout)
+    out.sort(key=lambda r: (r.observed_at_utc, r.receipt_id), reverse=True)
     return out
 
 
