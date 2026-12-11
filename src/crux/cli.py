@@ -523,7 +523,7 @@ def run_court_command(
                 committed_to_ledger = True
                 try:
                     shadow = ShadowRatchetStore()
-                    for pred in court_res.forecast_contract.predictions:
+                    for pred in court_res.forecast_contract.falsifiable_predictions:
                         shadow.record_live_shadow_forecast_for_active_candidates(
                             forecast_key=f"{court_res.forecast_contract.contract_id}:{pred.pred_id}",
                             protocol_slug=slug,
@@ -640,7 +640,7 @@ def baselines_command(
     table.add_column("Receipt")
     table.add_column("Question")
     for res in results:
-        if isinstance(res, Exception) or res is None:
+        if isinstance(res, BaseException) or res is None:
             table.add_row("unavailable", "-", "[UNVERIFIED]", "-", str(res)[:80])
         else:
             table.add_row(res.venue, res.market_id[:28], str(res.p_baseline), res.receipt.receipt_id, res.question[:70])
@@ -802,7 +802,7 @@ def mcp_lock_command(
             console.print(f"[green]Pinned {pin}[/green] | tools={len(tools)} | sha256={sha}")
         except (MCPPinError, Exception) as exc:
             console.print(f"[red]MCP lock failed (fail-closed):[/red] {exc}")
-            raise typer.Exit(code=1)
+            raise typer.Exit(code=1) from exc
         return
 
     st = inspect_mcp_lock_status(lock_path)
@@ -832,7 +832,7 @@ def tradoor_command(
         rcpt = asyncio.run(fetch_tradoor_sidecar_snapshot(entry=reg[slug], route=route))
     except TradoorBoundaryError as exc:
         console.print(f"[red]Tradoor boundary blocked:[/red] {exc}")
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from exc
     console.print(rcpt.model_dump_json(indent=2))
 
 
@@ -861,6 +861,76 @@ def brief_command(
     console.print(
         f"\n[cyan]Words={res['word_count']}/120 | TelegramSent={res['sent_telegram']} | "
         f"Channels={res['channels_sent']}[/cyan]"
+    )
+
+
+@app.command("scan")
+def scan_command(
+    notify: bool = typer.Option(False, "--notify/--dry-run", help="Send instant Telegram alerts for Score >= 80 (max 3/day)"),
+    llm_bear: bool = typer.Option(True, "--llm/--no-llm", help="Run 1-pass Blind Bear Gate-D2 check on Score >= 70 setups"),
+    min_score: float = typer.Option(0.0, "--min-score", help="Filter displayed setups to Score >= min_score"),
+    use_cache: bool = typer.Option(True, "--cache/--no-cache", help="Reuse 15-min Hyperliquid whale snapshot cache"),
+    json_out: bool = typer.Option(False, "--json", help="Print raw JSON scan result"),
+    vault_dir: Path = typer.Option(Path("crux-vault"), help="Path to crux-vault"),
+    ledger_path: Path = typer.Option(Path(".crux-runtime/ledger/ledger.jsonl")),
+    db_path: Path = typer.Option(Path(".crux-runtime/crux.db")),
+) -> None:
+    """Scan live $0 universe (235 HL perps + 3,450 DefiLlama + Snapshot/Discourse) for ranked Trade Setups."""
+    from .opportunities.scorer import run_opportunity_scan
+
+    res = asyncio.run(
+        run_opportunity_scan(
+            vault_dir=vault_dir,
+            ledger_path=ledger_path,
+            db_path=db_path,
+            use_llm_bear=llm_bear,
+            notify=notify,
+            dry_run_notify=not notify,
+            use_whale_cache=use_cache,
+        )
+    )
+    filtered = [s for s in res.setups if s.score >= Decimal(str(min_score))]
+    if json_out:
+        payload = {
+            "scanned_at_utc": res.scanned_at_utc,
+            "btc_benchmark_price_usd": str(res.btc_benchmark_price_usd) if res.btc_benchmark_price_usd else None,
+            "locked_new_count": res.locked_new_count,
+            "alerts_sent_count": res.alerts_sent_count,
+            "engine_meta": res.engine_meta,
+            "setups": [json.loads(s.model_dump_json()) for s in filtered],
+        }
+        # Bypass Rich console wrapping so stdout remains strictly parseable JSON for long fields
+        print(json.dumps(payload, indent=2))
+        return
+
+    table = Table(title=f"Crux Live Trade Opportunities (BTC Ref: ${res.btc_benchmark_price_usd or 'n/a'})")
+    table.add_column("Score", style="bold cyan", justify="right")
+    table.add_column("Setup")
+    table.add_column("Asset", style="bold")
+    table.add_column("Horizon")
+    table.add_column("Ref Price", justify="right")
+    table.add_column("Engine")
+    table.add_column("Ledger")
+    table.add_column("Why Now / Blind Bear Risk")
+
+    for s in filtered[:12]:
+        px = f"${s.reference_price_usd}" if s.reference_price_usd is not None else "n/a"
+        lock_lbl = "LOCKED" if s.locked_in_ledger else "watch"
+        bear_snip = f"\n[yellow]Bear:[/yellow] {s.bear_risk[:120]}" if s.bear_risk else ""
+        table.add_row(
+            str(s.score),
+            s.direction.value,
+            s.asset_symbol,
+            s.horizon.value,
+            px,
+            s.primary_engine.value,
+            lock_lbl,
+            f"{s.why_now[:130]}{bear_snip}",
+        )
+    console.print(table)
+    console.print(
+        f"[cyan]Total={len(res.setups)} | NewlyLocked(>=70)={res.locked_new_count} | "
+        f"AlertsSent(>=80)={res.alerts_sent_count} | Meta={res.engine_meta}[/cyan]"
     )
 
 

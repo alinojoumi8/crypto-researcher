@@ -60,10 +60,12 @@ FORBIDDEN_SECRET_ENV_VARS = (
 
 def _check_readonly_dir(target_dir: Path) -> bool:
     """Verify kernel-enforced read-only mount flags (ST_RDONLY / EROFS), not mere PermissionError."""
-    if hasattr(os, "statvfs") and hasattr(os, "ST_RDONLY"):
+    statvfs_fn = getattr(os, "statvfs", None)
+    st_rdonly = getattr(os, "ST_RDONLY", None)
+    if callable(statvfs_fn) and isinstance(st_rdonly, int):
         try:
-            st = os.statvfs(target_dir)
-            if not (st.f_flag & os.ST_RDONLY):
+            st = statvfs_fn(target_dir)
+            if not (int(getattr(st, "f_flag", 0)) & st_rdonly):
                 return False
         except OSError:
             return False

@@ -51,7 +51,7 @@ def validate_public_https_url(url: str, *, allow_hosts: set[str], resolve_dns: b
         except socket.gaierror as exc:
             raise ProxySecurityError(f"DNS resolution failed for {host}: {exc}") from exc
         for _, _, _, _, sockaddr in infos:
-            ip_str = sockaddr[0]
+            ip_str = str(sockaddr[0])
             if _is_forbidden_ip(ip_str):
                 raise ProxySecurityError(f"SSRF blocked: {host} resolved to forbidden IP {ip_str}")
 

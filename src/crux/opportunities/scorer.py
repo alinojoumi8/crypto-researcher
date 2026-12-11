@@ -1,0 +1,509 @@
+"""Unified 0-100 Decimal Opportunity Scorer, Forensic Trap Filter, Auto-Ledger Locker & Orchestrator.
+
+Hard Invariants:
+- 100% Decimal arithmetic (ZERO float calls).
+- Every `Score >= 70` setup is automatically locked into SQLite `opportunity_setups` AND the SHA-256
+  tamper-proof `HashChainLedger` (`OPPORTUNITY_COMMIT`) with live reference price + BTC benchmark.
+- Forward-only entry locking (Gate V5.1): repeated 15-min scans within 24h reuse the locked entry
+  price & commit hash instead of shifting entry prices retroactively.
+- Forensic Trap Filter screens registered protocols against vault receipts (EOA admin, active Solana
+  mint authority, thin book, wash volume) and heavily penalizes trapped LONG setups.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import importlib
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_HALF_EVEN, Decimal
+from pathlib import Path
+from typing import Any
+
+from ..daemon.notifier import deliver_opportunity_alert
+from ..dashboard.analytics import load_protocol_receipts
+from ..ledger.store import HashChainLedger
+from ..registry import load_registry
+from ..schemas.opportunity import (
+    HorizonBucket,
+    LinkageStatus,
+    OpportunitySetup,
+    OpportunitySignal,
+    OpportunitySubScores,
+    SetupDirection,
+    SignalEngine,
+)
+from ..schemas.receipts import EvidenceReceipt
+from ..storage.bitemporal import BiTemporalStore
+from .bear_check import run_blind_bear_check
+from .fee_breakouts import scan_fee_breakouts
+from .gov_catalysts import scan_governance_catalysts
+from .hl_whales import scan_hyperliquid_whales
+from .universe import (
+    DEFAULT_MIN_FEES_7D_USD,
+    DEFAULT_MIN_HL_DAY_VOL_USD,
+    DEFAULT_MIN_HL_DEPTH_2PCT_USD,
+    RegistryBridge,
+    fetch_defillama_fee_universe,
+    fetch_hyperliquid_perp_universe,
+    to_decimal,
+)
+
+AUTO_LOCK_MIN_SCORE = Decimal("70")
+INSTANT_ALERT_MIN_SCORE = Decimal("80")
+
+
+@dataclass(frozen=True)
+class OpportunityScanResult:
+    scanned_at_utc: str
+    btc_benchmark_price_usd: Decimal | None
+    setups: list[OpportunitySetup]
+    top_setups: list[OpportunitySetup]
+    locked_new_count: int
+    alerts_sent_count: int
+    alerts_suppressed: list[str]
+    engine_meta: dict[str, Any]
+
+
+def inspect_vault_forensic_traps(
+    *,
+    protocol_slug: str | None,
+    vault_dir: Path,
+    depth_2pct_usd: Decimal | None = None,
+) -> tuple[list[str], Decimal]:
+    """Screen a candidate against verified vault receipts for structural security & liquidity traps.
+
+    Returns `(trap_labels, penalty_points)` where `penalty_points >= 0` is subtracted from LONG setups.
+    """
+    traps: list[str] = []
+    penalty = Decimal("0")
+
+    if depth_2pct_usd is not None and depth_2pct_usd < DEFAULT_MIN_HL_DEPTH_2PCT_USD:
+        traps.append(f"thin_orderbook_depth_${depth_2pct_usd:,.0f}")
+        penalty += Decimal("25")
+
+    if not protocol_slug:
+        return traps, penalty
+
+    rcpts = load_protocol_receipts(vault_dir, protocol_slug)
+    if not rcpts:
+        return traps, penalty
+
+    latest_metrics: dict[str, str] = {}
+    for r in rcpts:
+        for k, v in r.extracted_metrics.items():
+            latest_metrics.setdefault(k, v)
+
+    if latest_metrics.get("is_eoa_admin") == "true":
+        traps.append("single_eoa_upgrade_admin")
+        penalty += Decimal("25")
+    if latest_metrics.get("mint_authority_active") == "true":
+        traps.append("solana_mint_authority_active")
+        penalty += Decimal("25")
+    if latest_metrics.get("freeze_authority_active") == "true":
+        traps.append("solana_freeze_authority_active")
+        penalty += Decimal("15")
+    if latest_metrics.get("is_paused") == "true":
+        traps.append("protocol_paused")
+        penalty += Decimal("30")
+    slip_250k = to_decimal(latest_metrics.get("sell_impact_250k_bps"), Decimal("-1"))
+    if slip_250k >= Decimal("500"):
+        traps.append(f"high_exit_slippage_{slip_250k}bps")
+        penalty += Decimal("18")
+    wash_ratio = to_decimal(latest_metrics.get("dex_vol_to_liquidity_ratio"), Decimal("-1"))
+    if wash_ratio >= Decimal("25"):
+        traps.append(f"extreme_vol_to_liq_{wash_ratio}x")
+        penalty += Decimal("12")
+
+    return traps, min(Decimal("45"), penalty)
+
+
+def score_and_merge_signals(
+    *,
+    signals: list[OpportunitySignal],
+    btc_benchmark_price_usd: Decimal | None,
+    vault_dir: Path = Path("crux-vault"),
+    now: datetime | None = None,
+) -> list[OpportunitySetup]:
+    """Combine multi-engine signals by canonical asset into ranked 0-100 Decimal OpportunitySetups."""
+    ref_now = now or datetime.now(timezone.utc)
+    grouped: dict[str, list[OpportunitySignal]] = {}
+
+    for sig in signals:
+        key = f"slug:{sig.protocol_slug}" if sig.protocol_slug else f"sym:{sig.asset_symbol.upper()}"
+        grouped.setdefault(key, []).append(sig)
+
+    setups: list[OpportunitySetup] = []
+    for _key, sigs in grouped.items():
+        sigs_sorted = sorted(sigs, key=lambda s: s.raw_strength, reverse=True)
+        lead = sigs_sorted[0]
+
+        engines_fired = list(dict.fromkeys(s.engine for s in sigs_sorted))
+        primary_engine = SignalEngine.MULTI_ENGINE if len(engines_fired) >= 2 else lead.engine
+
+        # Resolve direction: follow highest-conviction signal (conflict reduces confluence bonus)
+        directions = {s.direction for s in sigs_sorted}
+        conflict = (SetupDirection.LONG in directions) and (SetupDirection.SHORT in directions)
+        direction = lead.direction
+
+        # Sub-score feature attribution (persisted in SQLite for future empirical re-weighting)
+        whale_pts = Decimal("0")
+        squeeze_pts = Decimal("0")
+        fee_pts = Decimal("0")
+        gov_pts = Decimal("0")
+        for s in sigs_sorted:
+            if s.direction != direction and s.direction != SetupDirection.WATCH:
+                continue
+            if s.engine == SignalEngine.HL_WHALES:
+                skew_abs = abs(to_decimal(s.metrics.get("whale_skew_pct")))
+                fund_abs = abs(to_decimal(s.metrics.get("hl_funding_8h_bps")))
+                net_abs = abs(to_decimal(s.metrics.get("whale_net_notional_usd")))
+                total_w = int(to_decimal(s.metrics.get("whale_long_count")) + to_decimal(s.metrics.get("whale_short_count")))
+                consensus_bonus = (
+                    Decimal("12")
+                    if (total_w >= 10 and net_abs >= Decimal("10000000"))
+                    else (Decimal("6") if (total_w >= 6 and net_abs >= Decimal("3000000")) else Decimal("0"))
+                )
+                whale_pts = max(whale_pts, min(Decimal("60"), skew_abs * Decimal("0.55") + consensus_bonus))
+                squeeze_pts = max(squeeze_pts, min(Decimal("32"), fund_abs * Decimal("7")))
+                if whale_pts + squeeze_pts < s.raw_strength * Decimal("0.72"):
+                    whale_pts = (s.raw_strength * Decimal("0.72")).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN)
+            elif s.engine == SignalEngine.FEE_BREAKOUTS:
+                fee_pts = max(fee_pts, (s.raw_strength * Decimal("0.76")).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN))
+            elif s.engine == SignalEngine.GOV_CATALYSTS:
+                gov_pts = max(gov_pts, (s.raw_strength * Decimal("0.76")).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN))
+
+        # Liquidity quality sub-score (up to +14 pts for deep liquid markets)
+        day_vol = next((s.day_volume_usd for s in sigs_sorted if s.day_volume_usd is not None), None)
+        depth_2pct = next((s.depth_2pct_usd for s in sigs_sorted if s.depth_2pct_usd is not None), None)
+        liq_pts = Decimal("0")
+        if day_vol is not None:
+            if day_vol >= Decimal("50000000"):
+                liq_pts += Decimal("9")
+            elif day_vol >= Decimal("10000000"):
+                liq_pts += Decimal("6")
+            elif day_vol >= DEFAULT_MIN_HL_DAY_VOL_USD:
+                liq_pts += Decimal("3")
+        if depth_2pct is not None:
+            if depth_2pct >= Decimal("1000000"):
+                liq_pts += Decimal("6")
+            elif depth_2pct >= Decimal("300000"):
+                liq_pts += Decimal("4")
+            elif depth_2pct >= DEFAULT_MIN_HL_DEPTH_2PCT_USD:
+                liq_pts += Decimal("2")
+        elif lead.linkage_status == LinkageStatus.REGISTRY_VERIFIED:
+            liq_pts += Decimal("4")
+
+        # Multi-engine confluence bonus (+12 pts when >=2 aligned engines agree; -10 if conflicting)
+        aligned_engines = {s.engine for s in sigs_sorted if s.direction == direction or s.direction == SetupDirection.WATCH}
+        confluence_pts = Decimal("12") if (len(aligned_engines) >= 2 and not conflict) else (Decimal("-10") if conflict else Decimal("0"))
+
+        # Forensic Trap Screening
+        traps, raw_trap_penalty = inspect_vault_forensic_traps(
+            protocol_slug=lead.protocol_slug,
+            vault_dir=vault_dir,
+            depth_2pct_usd=depth_2pct,
+        )
+        # Apply heavy trap penalty to LONG/WATCH setups; for SHORT / FADE, structural traps reinforce short thesis cleanly
+        if direction == SetupDirection.SHORT:
+            applied_penalty = Decimal("0")
+            if traps:
+                confluence_pts += Decimal("5")
+        else:
+            applied_penalty = raw_trap_penalty
+
+        # Unlinked fundamentals small conservatism discount (-4 pts) so verified protocols rank ahead on ties
+        unlinked_adj = Decimal("0") if lead.linkage_status == LinkageStatus.REGISTRY_VERIFIED else Decimal("-4")
+
+        # Base engine strength anchored on best single engine + capped secondary contributions
+        primary_component = max(whale_pts + squeeze_pts, fee_pts, gov_pts)
+        # Cap single-engine contribution at 76 so reaching 80+ requires strong liquidity OR multi-engine confluence
+        capped_primary = min(Decimal("76"), primary_component)
+        total_raw = capped_primary + liq_pts + confluence_pts + unlinked_adj - applied_penalty
+        final_score = max(Decimal("0"), min(Decimal("100"), total_raw)).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN)
+
+        sub_scores = OpportunitySubScores(
+            whale_skew_pts=whale_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+            squeeze_pts=squeeze_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+            fee_accel_pts=fee_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+            gov_catalyst_pts=gov_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+            liquidity_pts=liq_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+            confluence_pts=confluence_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+            trap_penalty_pts=applied_penalty.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+            cex_flow_confirm_pts=Decimal("0.0"),
+        )
+
+        # Merge metrics, receipt IDs, and venue links across contributing signals
+        merged_metrics: dict[str, str] = {}
+        merged_links: dict[str, str] = {}
+        receipt_ids: list[str] = []
+        summaries: list[str] = []
+        ref_price: Decimal | None = None
+        for s in sigs_sorted:
+            if ref_price is None and s.reference_price_usd is not None:
+                ref_price = s.reference_price_usd
+            for mk, mv in s.metrics.items():
+                merged_metrics.setdefault(mk, mv)
+            for lk, lv in s.venue_links.items():
+                merged_links.setdefault(lk, lv)
+            if s.receipt.receipt_id not in receipt_ids:
+                receipt_ids.append(s.receipt.receipt_id)
+            summaries.append(s.summary)
+
+        why_now = " ".join(summaries[:2])[:680]
+        horizon: HorizonBucket = lead.horizon
+        resolve_at = ref_now + timedelta(days=horizon.days)
+        setup_hash = hashlib.sha256(
+            f"{lead.asset_symbol}:{direction.value}:{horizon.value}:{ref_now.strftime('%Y-%m-%d')}:{receipt_ids[0]}".encode()
+        ).hexdigest()[:12]
+        setup_id = f"OPP-{ref_now.strftime('%Y%m%d')}-{setup_hash}"
+
+        setups.append(
+            OpportunitySetup(
+                setup_id=setup_id,
+                asset_symbol=lead.asset_symbol.upper(),
+                protocol_slug=lead.protocol_slug,
+                display_name=lead.display_name,
+                linkage_status=lead.linkage_status,
+                direction=direction,
+                primary_engine=primary_engine,
+                engines_fired=engines_fired,
+                score=final_score,
+                sub_scores=sub_scores,
+                horizon=horizon,
+                reference_price_usd=ref_price,
+                btc_benchmark_price_usd=btc_benchmark_price_usd,
+                day_volume_usd=day_vol,
+                depth_2pct_usd=depth_2pct,
+                why_now=why_now,
+                invalidation=lead.invalidation,
+                bear_risk=None,
+                bear_gate_d2_passed=False,
+                cex_flow_shadow_note=None,
+                receipt_ids=receipt_ids,
+                metrics=merged_metrics,
+                venue_links=merged_links,
+                traps_detected=traps,
+                locked_in_ledger=False,
+                ledger_commit_hash=None,
+                created_at_utc=ref_now,
+                resolve_at_utc=resolve_at,
+            )
+        )
+
+    setups.sort(key=lambda x: (x.score, len(x.engines_fired), x.day_volume_usd or Decimal("0")), reverse=True)
+    return setups
+
+
+async def run_opportunity_scan(
+    *,
+    vault_dir: Path = Path("crux-vault"),
+    ledger_path: Path = Path(".crux-runtime/ledger/ledger.jsonl"),
+    db_path: Path = Path(".crux-runtime/crux.db"),
+    use_llm_bear: bool = True,
+    notify: bool = False,
+    dry_run_notify: bool = False,
+    use_whale_cache: bool = True,
+    include_cex_flows: bool = True,
+    top_bear_limit: int = 8,
+) -> OpportunityScanResult:
+    """Execute full live $0 Opportunities scan -> score -> Blind Bear -> Auto-Lock >=70 -> Telegram >=80."""
+    now = datetime.now(timezone.utc)
+    reg = load_registry(vault_dir)
+    bridge = RegistryBridge.from_registry(reg)
+    store = BiTemporalStore(db_path)
+    ledger = HashChainLedger(ledger_path)
+
+    # 1. Fetch both bulk universes in parallel (2 keyless HTTP requests cover 235 perps + 3,450 DeFi protocols)
+    hl_task = fetch_hyperliquid_perp_universe(min_day_vol_usd=DEFAULT_MIN_HL_DAY_VOL_USD)
+    llama_task = fetch_defillama_fee_universe(min_7d_fees_usd=DEFAULT_MIN_FEES_7D_USD)
+    hl_res, llama_res = await asyncio.gather(hl_task, llama_task, return_exceptions=True)
+
+    all_hl_markets = {}
+    liquid_hl_markets = []
+    btc_px: Decimal | None = None
+    if isinstance(hl_res, tuple):
+        all_hl_markets, liquid_hl_markets, btc_px, _ = hl_res
+
+    liquid_llama_protocols = []
+    if isinstance(llama_res, tuple):
+        _, liquid_llama_protocols, _ = llama_res
+
+    # 2. Run Core Trio alpha scanners in parallel
+    whale_res, fee_res, gov_res = await asyncio.gather(
+        scan_hyperliquid_whales(
+            bridge=bridge,
+            store=store,
+            liquid_markets=liquid_hl_markets,
+            use_cache=use_whale_cache,
+        ),
+        scan_fee_breakouts(
+            bridge=bridge,
+            hl_markets_by_coin=all_hl_markets,
+            liquid_protocols=liquid_llama_protocols,
+        ),
+        scan_governance_catalysts(
+            bridge=bridge,
+            hl_markets_by_coin=all_hl_markets,
+        ),
+        return_exceptions=True,
+    )
+
+    all_signals: list[OpportunitySignal] = []
+    engine_meta: dict[str, Any] = {
+        "hl_universe_total": len(all_hl_markets),
+        "hl_liquid_perps": len(liquid_hl_markets),
+        "defillama_liquid_protocols": len(liquid_llama_protocols),
+    }
+
+    if isinstance(whale_res, tuple):
+        all_signals.extend(whale_res[0])
+        engine_meta["hl_whales"] = whale_res[1]
+    else:
+        engine_meta["hl_whales"] = {"error": str(whale_res)[:160]}
+
+    if isinstance(fee_res, tuple):
+        all_signals.extend(fee_res[0])
+        engine_meta["fee_breakouts"] = fee_res[1]
+    else:
+        engine_meta["fee_breakouts"] = {"error": str(fee_res)[:160]}
+
+    if isinstance(gov_res, tuple):
+        all_signals.extend(gov_res[0])
+        engine_meta["gov_catalysts"] = gov_res[1]
+    else:
+        engine_meta["gov_catalysts"] = {"error": str(gov_res)[:160]}
+
+    # Store every fresh verified signal receipt in SQLite for Proof Drawer inspection & Gate D2
+    receipt_store: dict[str, EvidenceReceipt] = {}
+    for sig in all_signals:
+        store.upsert_receipt(sig.receipt)
+        receipt_store[sig.receipt.receipt_id] = sig.receipt
+
+    # 3. Unified scoring + forensic trap screening
+    raw_setups = score_and_merge_signals(
+        signals=all_signals,
+        btc_benchmark_price_usd=btc_px,
+        vault_dir=vault_dir,
+        now=now,
+    )
+
+    # 4. Blind Bear check (Gate D2) + Optional Shadow CEX Flow Confirmation + Auto-Lock Score >= 70
+    final_setups: list[OpportunitySetup] = []
+    locked_new_count = 0
+    alerts_sent_count = 0
+    alerts_suppressed: list[str] = []
+
+    # Optional lazy import of shadow CEX flow confirmation engine (Slice 4)
+    cex_confirm_fn = None
+    if include_cex_flows:
+        try:
+            mod = importlib.import_module("crux.opportunities.cex_flows")
+            cex_confirm_fn = getattr(mod, "annotate_setup_with_shadow_cex_flows", None)
+        except Exception:
+            cex_confirm_fn = None
+
+    for idx, setup in enumerate(raw_setups):
+        updated = setup
+        if updated.score >= AUTO_LOCK_MIN_SCORE or idx < 5:
+            if idx < top_bear_limit:
+                bear_txt, bear_ok = await run_blind_bear_check(
+                    updated,
+                    receipt_store=receipt_store,
+                    use_llm=use_llm_bear and updated.score >= AUTO_LOCK_MIN_SCORE,
+                )
+                updated = updated.model_copy(
+                    update={"bear_risk": bear_txt, "bear_gate_d2_passed": bear_ok}
+                )
+            if cex_confirm_fn is not None and idx < 5 and updated.protocol_slug and updated.protocol_slug in reg:
+                try:
+                    shadow_note, shadow_rcpt = await cex_confirm_fn(
+                        entry=reg[updated.protocol_slug],
+                        vault_dir=vault_dir,
+                    )
+                    if shadow_rcpt is not None:
+                        store.upsert_receipt(shadow_rcpt)
+                        receipt_store[shadow_rcpt.receipt_id] = shadow_rcpt
+                    if shadow_note:
+                        rids = list(updated.receipt_ids)
+                        if shadow_rcpt is not None and shadow_rcpt.receipt_id not in rids:
+                            rids.append(shadow_rcpt.receipt_id)
+                        updated = updated.model_copy(
+                            update={"cex_flow_shadow_note": shadow_note, "receipt_ids": rids}
+                        )
+                except Exception:
+                    pass
+
+        # Auto-lock EVERY Score >= 70 setup into SHA-256 HashChainLedger (forward-only deduplicated 24h)
+        if updated.score >= AUTO_LOCK_MIN_SCORE:
+            existing_lock = store.get_recent_locked_setup(
+                asset_symbol=updated.asset_symbol,
+                direction=updated.direction.value,
+                horizon=updated.horizon.value,
+                within_hours=24,
+                now=now,
+            )
+            if existing_lock is not None:
+                # Preserve original forward-only entry price, created_at, resolve_at, setup_id, and ledger hash!
+                updated = updated.model_copy(
+                    update={
+                        "setup_id": str(existing_lock["setup_id"]),
+                        "created_at_utc": datetime.fromisoformat(str(existing_lock["created_at_utc"])),
+                        "resolve_at_utc": datetime.fromisoformat(str(existing_lock["resolve_at_utc"])),
+                        "reference_price_usd": (
+                            to_decimal(existing_lock["reference_price_usd"])
+                            if existing_lock.get("reference_price_usd")
+                            else updated.reference_price_usd
+                        ),
+                        "btc_benchmark_price_usd": (
+                            to_decimal(existing_lock["btc_benchmark_price_usd"])
+                            if existing_lock.get("btc_benchmark_price_usd")
+                            else updated.btc_benchmark_price_usd
+                        ),
+                        "locked_in_ledger": True,
+                        "ledger_commit_hash": existing_lock.get("ledger_commit_hash"),
+                    }
+                )
+            else:
+                rec = ledger.commit_opportunity_setup(updated)
+                updated = updated.model_copy(
+                    update={
+                        "locked_in_ledger": True,
+                        "ledger_commit_hash": str(rec["entry_hash"]),
+                    }
+                )
+                locked_new_count += 1
+
+        store.upsert_opportunity_setup(updated)
+        final_setups.append(updated)
+
+        # 5. Instant Telegram alert strictly for Score >= 80 (enforcing Gate D2 + hard 3/day cap + 24h cooldown)
+        if notify and updated.score >= INSTANT_ALERT_MIN_SCORE:
+            res = await deliver_opportunity_alert(
+                setup=updated,
+                store=store,
+                receipt_store=receipt_store,
+                dry_run=dry_run_notify,
+                now=now,
+            )
+            if res.suppressed_reason:
+                alerts_suppressed.append(f"{updated.asset_symbol}:{res.suppressed_reason}")
+            else:
+                alerts_sent_count += 1
+
+    store.set_state("last_opportunity_scan_utc", now.isoformat())
+    top_setups = [s for s in final_setups if s.score >= AUTO_LOCK_MIN_SCORE][:5]
+    if not top_setups:
+        top_setups = final_setups[:5]
+
+    return OpportunityScanResult(
+        scanned_at_utc=now.isoformat(),
+        btc_benchmark_price_usd=btc_px,
+        setups=final_setups,
+        top_setups=top_setups,
+        locked_new_count=locked_new_count,
+        alerts_sent_count=alerts_sent_count,
+        alerts_suppressed=alerts_suppressed,
+        engine_meta=engine_meta,
+    )

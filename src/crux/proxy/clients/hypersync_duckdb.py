@@ -77,7 +77,8 @@ def aggregate_transfers_in_duckdb(
     if rows:
         conn.executemany("INSERT INTO transfer_events VALUES (?, ?, ?, CAST(? AS DOUBLE))", rows)
 
-    total_count = int(conn.execute("SELECT COUNT(*) FROM transfer_events").fetchone()[0])
+    count_row = conn.execute("SELECT COUNT(*) FROM transfer_events").fetchone()
+    total_count = int(count_row[0]) if count_row is not None else 0
     metrics: dict[str, str] = {
         "transfer_log_count": str(total_count),
         "transfer_total_volume_tokens": str(total_vol.quantize(Decimal("0.0001"))),

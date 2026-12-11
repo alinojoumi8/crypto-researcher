@@ -26,7 +26,10 @@ dependencies = [
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
     "ruff>=0.8.0",
+    "pyright>=1.1.390",
+    "playwright>=1.49.0",
 ]
 
 [project.scripts]
@@ -43,6 +46,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "live: Real external integration tests hitting live RPC/API endpoints (no mocks).",
     "security: Adversarial prompt-injection and security boundary CI tests (V3.5).",
+    "e2e: Headless Playwright browser end-to-end UI tests.",
 ]
 
 [tool.ruff]
@@ -50,5 +54,12 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "W"]
-ignore = ["E501"]
+select = ["E", "F", "I", "W", "B", "ASYNC"]
+ignore = ["E501", "B008"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+include = ["src/crux"]
+typeCheckingMode = "basic"
+reportMissingImports = true
+reportMissingTypeStubs = false

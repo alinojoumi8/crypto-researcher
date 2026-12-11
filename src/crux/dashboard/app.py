@@ -3,29 +3,37 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
+import os
 import re
 from collections import deque
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..agents.crux_court import run_crux_court
 from ..cli import _run_audit_async
 from ..daemon.briefing import analyze_portfolio, run_daily_autopilot
 from ..daemon.filter_pipeline import MaterialityFilterPipeline
+from ..daemon.notifier import MAX_DAILY_OPPORTUNITY_ALERTS
 from ..daemon.watchers import execute_watch_sweep_with_actions
 from ..gates.citation_linter import lint_markdown_output
-from ..ledger.resolver import resolve_open_predictions
-from ..ledger.scoring import ResolvedForecast, compute_calibration_report
+from ..ledger.resolver import resolve_open_opportunities, resolve_open_predictions
+from ..ledger.scoring import (
+    ResolvedForecast,
+    compute_calibration_report,
+    compute_engine_attribution,
+)
 from ..ledger.store import HashChainLedger, LedgerTamperError
 from ..llm import load_local_env
+from ..opportunities.scorer import run_opportunity_scan
 from ..ratchet.baselines import (
     fetch_deribit_implied_prob,
     fetch_kalshi_baseline,
@@ -132,6 +140,7 @@ class WatchdogLoopController:
         }
         self._task: asyncio.Task[None] | None = None
         self._cycle_feed: deque[dict[str, Any]] = deque(maxlen=25)
+        self.scan_lock: asyncio.Lock = asyncio.Lock()
 
     def record_cycle(self, summary: dict[str, Any], *, source: str, slugs: list[str] | None = None) -> None:
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -219,6 +228,33 @@ class WatchdogLoopController:
                     raise
                 except Exception as exc:
                     self.last_error = f"daily_brief: {exc}"
+
+                # Isolate 15-minute $0 Opportunities Engine scan loop (auto-locks >=70, Telegram >=80 <=3/day)
+                try:
+                    opp_store = BiTemporalStore(self.db_path)
+                    last_scan_raw = opp_store.get_state("last_opportunity_scan_utc")
+                    now_dt = datetime.now(timezone.utc)
+                    due_scan = True
+                    if last_scan_raw:
+                        try:
+                            due_scan = (now_dt - datetime.fromisoformat(last_scan_raw)) >= timedelta(seconds=900)
+                        except ValueError:
+                            due_scan = True
+                    if due_scan:
+                        async with self.scan_lock:
+                            await run_opportunity_scan(
+                                vault_dir=self.vault_dir,
+                                ledger_path=self.ledger_path,
+                                db_path=self.db_path,
+                                use_llm_bear=True,
+                                notify=self.notify,
+                                dry_run_notify=not self.notify,
+                                use_whale_cache=True,
+                            )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    self.last_error = f"opportunity_scan: {exc}"
                 await asyncio.sleep(self.interval_sec)
         except asyncio.CancelledError:
             return
@@ -652,7 +688,7 @@ def create_dashboard_app(
         )
         out: list[dict[str, Any]] = []
         for res in results:
-            if isinstance(res, Exception) or res is None:
+            if isinstance(res, BaseException) or res is None:
                 continue
             out.append(
                 {
@@ -764,7 +800,7 @@ def create_dashboard_app(
                 ledger_committed = True
                 try:
                     shadow = ShadowRatchetStore(shadow_db_path)
-                    for pred in res.forecast_contract.predictions:
+                    for pred in res.forecast_contract.falsifiable_predictions:
                         shadow.record_live_shadow_forecast_for_active_candidates(
                             forecast_key=f"{res.forecast_contract.contract_id}:{pred.pred_id}",
                             protocol_slug=slug,
@@ -859,11 +895,17 @@ def create_dashboard_app(
 
     @app.post("/api/actions/resolve")
     async def api_resolve_forecasts(dry_run: bool = Query(True)) -> dict[str, Any]:
-        previews = await resolve_open_predictions(
-            ledger_path=ledger_path,
-            vault_dir=vault_dir,
-            dry_run=dry_run,
-        )
+        async with watchdog_ctrl.scan_lock:
+            previews = await resolve_open_predictions(
+                ledger_path=ledger_path,
+                vault_dir=vault_dir,
+                dry_run=dry_run,
+            )
+            opp_graded = await resolve_open_opportunities(
+                ledger_path=ledger_path,
+                db_path=db_path,
+                dry_run=dry_run,
+            )
         due_count = sum(1 for p in previews if p.due)
         committed_count = sum(1 for p in previews if p.due and p.outcome is not None and not dry_run)
         return {
@@ -872,6 +914,8 @@ def create_dashboard_app(
             "checked": len(previews),
             "due_count": due_count,
             "committed_count": committed_count,
+            "opportunities_graded": len(opp_graded),
+            "opportunity_resolutions": opp_graded,
             "previews": [
                 {
                     "contract_id": p.contract_id,
@@ -998,5 +1042,124 @@ def create_dashboard_app(
         }
         watchdog_ctrl.record_cycle(summary, source="manual_sweep", slugs=s_list)
         return summary
+
+    # --- Public Read-Only Middleware (`CRUX_PUBLIC_READONLY=1`, Slice 5) ---
+    @app.middleware("http")
+    async def public_readonly_guard(request: Request, call_next: Any) -> Any:
+        if os.getenv("CRUX_PUBLIC_READONLY", "").strip() == "1" and request.method.upper() not in {
+            "GET",
+            "HEAD",
+            "OPTIONS",
+        }:
+            admin_token = os.getenv("CRUX_ADMIN_TOKEN", "").strip()
+            auth_header = request.headers.get("authorization", "").strip()
+            expected = f"Bearer {admin_token}"
+            if not admin_token or not hmac.compare_digest(
+                auth_header.encode("utf-8"), expected.encode("utf-8")
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "detail": "Dashboard is running in CRUX_PUBLIC_READONLY=1 mode. Mutating endpoints require Authorization: Bearer <CRUX_ADMIN_TOKEN>."
+                    },
+                )
+        return await call_next(request)
+
+    # --- Opportunities Engine & Alpha Attribution Endpoints (Slices 3 & 4) ---
+    @app.get("/api/opportunities")
+    async def api_opportunities(
+        min_score: float = Query(0.0, ge=0.0, le=100.0),
+        engine: str | None = Query(None),
+        horizon: str | None = Query(None),
+        status: str = Query("OPEN"),
+        limit: int = Query(30, ge=1, le=100),
+    ) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        min_dec = Decimal(str(min_score)) if min_score > 0 else None
+        all_matching = store.list_opportunity_setups(
+            status=status if status != "ALL" else None,
+            min_score=min_dec,
+            engine=engine or None,
+            horizon=horizon or None,
+            limit=0,
+        )
+        returned = all_matching[:limit]
+        top_70 = [s for s in all_matching if Decimal(str(s["score"])) >= Decimal("70")][:5]
+        return {
+            "last_scan_utc": store.get_state("last_opportunity_scan_utc"),
+            "public_readonly": os.getenv("CRUX_PUBLIC_READONLY", "").strip() == "1",
+            "daily_alerts_used": store.count_opportunity_alerts_today(include_dry_run=False),
+            "daily_alerts_cap": MAX_DAILY_OPPORTUNITY_ALERTS,
+            "total_setups": len(all_matching),
+            "returned_setups": len(returned),
+            "actionable_count": sum(1 for s in all_matching if Decimal(str(s["score"])) >= Decimal("70")),
+            "alert_grade_count": sum(1 for s in all_matching if Decimal(str(s["score"])) >= Decimal("80")),
+            "locked_count": sum(1 for s in all_matching if s.get("locked_in_ledger")),
+            "top_setups": top_70 if top_70 else returned[:5],
+            "setups": returned,
+        }
+
+    @app.post("/api/actions/scan")
+    async def api_run_opportunity_scan(
+        notify: bool = Query(False),
+        use_llm: bool = Query(True),
+        use_cache: bool = Query(True),
+    ) -> dict[str, Any]:
+        async with watchdog_ctrl.scan_lock:
+            res = await run_opportunity_scan(
+                vault_dir=vault_dir,
+                ledger_path=ledger_path,
+                db_path=db_path,
+                use_llm_bear=use_llm,
+                notify=notify,
+                dry_run_notify=not notify,
+                use_whale_cache=use_cache,
+            )
+        return {
+            "status": "ok",
+            "scanned_at_utc": res.scanned_at_utc,
+            "btc_benchmark_price_usd": str(res.btc_benchmark_price_usd) if res.btc_benchmark_price_usd else None,
+            "total_setups": len(res.setups),
+            "locked_new_count": res.locked_new_count,
+            "alerts_sent_count": res.alerts_sent_count,
+            "alerts_suppressed": res.alerts_suppressed,
+            "engine_meta": res.engine_meta,
+            "top_setups": [json.loads(s.model_dump_json()) for s in res.top_setups],
+        }
+
+    @app.get("/api/engine-performance")
+    async def api_engine_performance() -> dict[str, Any]:
+        ledger = HashChainLedger(ledger_path)
+        intact = True
+        commits: list[dict[str, Any]] = []
+        resolutions: list[dict[str, Any]] = []
+        try:
+            commits, resolutions = ledger.list_opportunity_commits_and_resolutions()
+        except LedgerTamperError:
+            intact = False
+        rows = compute_engine_attribution(commits, resolutions)
+        return {
+            "ledger_intact": intact,
+            "total_locked_setups": len(commits),
+            "total_resolved_setups": len(resolutions),
+            "engines": [json.loads(r.model_dump_json()) for r in rows],
+            "recent_resolutions": list(reversed(resolutions[-20:])),
+        }
+
+    @app.get("/api/receipts/{receipt_id}")
+    def api_get_receipt(receipt_id: str) -> dict[str, Any]:
+        if not re.fullmatch(r"E-[a-f0-9]{12}", receipt_id):
+            raise HTTPException(status_code=400, detail="Invalid receipt_id format")
+        store = BiTemporalStore(db_path)
+        rcpt = store.get_receipt_by_id(receipt_id)
+        if rcpt is not None:
+            return rcpt
+        # Fallback: check vault receipt files
+        for p in vault_dir.glob(f"protocols/*/receipts/{receipt_id}.json"):
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+        raise HTTPException(status_code=404, detail=f"Receipt {receipt_id} not found")
 
     return app
