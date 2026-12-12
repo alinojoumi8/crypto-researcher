@@ -457,3 +457,239 @@ async def test_coderabbit_hardening_idempotent_resolution_staleness_and_alert_ga
     assert res_dry.suppressed_reason is None
     assert store.count_opportunity_alerts_today(include_dry_run=False) == 0
     assert store.count_opportunity_alerts_today(include_dry_run=True) == 1
+
+
+def test_solana_cex_flows_aggregation_excludes_internal_sweeps_and_scores_alignment() -> None:
+    """Verify Solana SPL CEX transfer aggregation excludes CEX-to-CEX sweeps and scores direction cleanly."""
+    from crux.opportunities.cex_flows import (
+        aggregate_solana_cex_transfers,
+        score_cex_flow_alignment,
+    )
+
+    binance_hot = "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9"
+    binance_cold = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+    whale = "Whale111111111111111111111111111111111111111"
+    jup_mint = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
+    now_ts = 1_800_000_000
+
+    txs = [
+        # Internal Binance hot -> cold sweep (14M JUP) -> MUST BE EXCLUDED
+        {
+            "signature": "sig_sweep",
+            "timestamp": now_ts - 100,
+            "tokenTransfers": [
+                {"mint": jup_mint, "fromUserAccount": binance_hot, "toUserAccount": binance_cold, "tokenAmount": 14_000_000}
+            ],
+        },
+        # 3 external whale deposits into Binance (total 300,000 JUP) -> SELL PRESSURE
+        {
+            "signature": "sig_in1",
+            "timestamp": now_ts - 200,
+            "tokenTransfers": [
+                {"mint": jup_mint, "fromUserAccount": whale, "toUserAccount": binance_hot, "tokenAmount": 100_000}
+            ],
+        },
+        {
+            "signature": "sig_in2",
+            "timestamp": now_ts - 300,
+            "tokenTransfers": [
+                {"mint": jup_mint, "fromUserAccount": whale, "toUserAccount": binance_hot, "tokenAmount": 120_000}
+            ],
+        },
+        {
+            "signature": "sig_in3",
+            "timestamp": now_ts - 400,
+            "tokenTransfers": [
+                {"mint": jup_mint, "fromUserAccount": whale, "toUserAccount": binance_hot, "tokenAmount": 80_000}
+            ],
+        },
+        # 1 old tx outside 24h window -> ignored
+        {
+            "signature": "sig_old",
+            "timestamp": now_ts - 100_000,
+            "tokenTransfers": [
+                {"mint": jup_mint, "fromUserAccount": binance_hot, "toUserAccount": whale, "tokenAmount": 999_999}
+            ],
+        },
+        # 1 tx with missing/zero timestamp when cutoff is active -> ignored (cannot prove 24h membership)
+        {
+            "signature": "sig_zero_ts",
+            "timestamp": 0,
+            "tokenTransfers": [
+                {"mint": jup_mint, "fromUserAccount": binance_hot, "toUserAccount": whale, "tokenAmount": 888_888}
+            ],
+        },
+    ]
+
+    summary = aggregate_solana_cex_transfers(
+        transactions=txs,
+        mint_address=jup_mint,
+        cex_owner_addresses={binance_hot, binance_cold},
+        cutoff_timestamp=now_ts - 86400,
+    )
+    assert summary.inflow_tokens == Decimal("300000.0000")
+    assert summary.outflow_tokens == Decimal("0.0000")
+    assert summary.net_inflow_tokens == Decimal("300000.0000")
+    assert summary.external_transfer_count == 3
+    assert summary.excluded_internal_sweeps_count == 1
+    assert summary.excluded_internal_sweeps_tokens == Decimal("14000000.0000")
+    assert summary.flow_bias == "NET_INFLOW_SELL_PRESSURE"
+
+    # Confirms SHORT (+6.0), opposes LONG (-6.0), ignores dust (<$50K), and ignores partial windows
+    short_delta, short_conf = score_cex_flow_alignment(
+        summary=summary, direction=SetupDirection.SHORT, reference_price_usd=Decimal("0.50")
+    )
+    long_delta, long_conf = score_cex_flow_alignment(
+        summary=summary, direction=SetupDirection.LONG, reference_price_usd=Decimal("0.50")
+    )
+    dust_delta, _ = score_cex_flow_alignment(
+        summary=summary, direction=SetupDirection.SHORT, reference_price_usd=Decimal("0.01")
+    )
+    from dataclasses import replace as _dc_replace
+
+    partial_delta, partial_conf = score_cex_flow_alignment(
+        summary=_dc_replace(summary, is_partial=True),
+        direction=SetupDirection.SHORT,
+        reference_price_usd=Decimal("0.50"),
+    )
+    assert short_delta == Decimal("6.0") and short_conf is True
+    assert long_delta == Decimal("-6.0") and long_conf is False
+    assert dust_delta == Decimal("0.0")
+    assert partial_delta == Decimal("0.0") and partial_conf is False
+
+
+def test_unlock_cliff_parser_and_score_adjustment() -> None:
+    """Verify DefiLlama unlock cliff Decimal parsing, severity tiering, and directional scoring."""
+    from crux.opportunities.unlocks import (
+        compute_unlock_score_adjustment,
+        parse_upcoming_unlock_cliffs,
+    )
+
+    now = datetime(2026, 12, 11, 12, 0, 0, tzinfo=timezone.utc)
+    ts_in_5d = int((now + timedelta(days=5)).timestamp())
+    ts_past = int((now - timedelta(days=2)).timestamp())
+    ts_far = int((now + timedelta(days=60)).timestamp())
+
+    payload = {
+        "supplyMetrics": {"maxSupply": 1_000_000_000, "adjustedSupply": 1_000_000_000},
+        "metadata": {
+            "events": [
+                {"timestamp": ts_past, "noOfTokens": [50_000_000], "category": "insiders", "description": "Past unlock"},
+                {"timestamp": ts_in_5d, "noOfTokens": [30_000_000], "category": "insiders", "description": "Team & Advisors cliff"},
+                {"timestamp": ts_far, "noOfTokens": [40_000_000], "category": "privateSale", "description": "Far unlock"},
+            ]
+        },
+    }
+    summary = parse_upcoming_unlock_cliffs(
+        emissions_slug="sample-token",
+        payload=payload,
+        reference_price_usd=Decimal("1.50"),
+        window_days=30,
+        now=now,
+    )
+    assert summary.severity == "HIGH_CLIFF"
+    assert summary.days_until_next == 5
+    assert summary.tokens_30d == Decimal("30000000.00")
+    assert summary.unlock_pct_supply_30d == Decimal("3.00")
+    assert summary.unlock_usd_30d == Decimal("45000000")
+    assert summary.warning_text is not None and "MAJOR UNLOCK CLIFF" in summary.warning_text
+
+    long_delta, long_trap = compute_unlock_score_adjustment(summary=summary, direction=SetupDirection.LONG)
+    short_delta, short_trap = compute_unlock_score_adjustment(summary=summary, direction=SetupDirection.SHORT)
+    assert long_delta == Decimal("-8.0") and long_trap is not None
+    assert short_delta == Decimal("4.0") and short_trap is not None
+
+
+def test_trade_journal_crud_decimal_pnl_and_readonly_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify Trade Journal DB + FastAPI endpoints, exact Decimal LONG/SHORT PnL, and readonly 403 protection."""
+    from fastapi.testclient import TestClient
+
+    from crux.dashboard.app import create_dashboard_app
+
+    db_path = tmp_path / "crux.db"
+    ledger_path = tmp_path / "ledger.jsonl"
+    store = BiTemporalStore(db_path)
+    now = datetime.now(timezone.utc)
+
+    setup = OpportunitySetup(
+        setup_id="OPP-JRN-001",
+        asset_symbol="HYPE",
+        protocol_slug="hyperliquid",
+        display_name="Hyperliquid",
+        linkage_status=LinkageStatus.REGISTRY_VERIFIED,
+        direction=SetupDirection.SHORT,
+        primary_engine=SignalEngine.HL_WHALES,
+        engines_fired=[SignalEngine.HL_WHALES],
+        score=Decimal("82.0"),
+        sub_scores=OpportunitySubScores(whale_skew_pts=Decimal("52")),
+        horizon=HorizonBucket.SQUEEZE_3D,
+        reference_price_usd=Decimal("50.00"),
+        btc_benchmark_price_usd=Decimal("95000.00"),
+        why_now="Top whales net short [E-0123456789ab].",
+        invalidation=InvalidationRule(condition="Price closes above $55", metric="price", threshold_value="$55", horizon_days=3),
+        bear_risk="Short squeeze possible [E-0123456789ab].",
+        bear_gate_d2_passed=True,
+        unlock_warning="Upcoming unlock in 5d: 60,000 tokens [E-0123456789ab]",
+        unlock_days_away=5,
+        unlock_pct_supply=Decimal("0.02"),
+        receipt_ids=["E-0123456789ab"],
+        venue_links={"hyperliquid": "https://app.hyperliquid.xyz/trade/HYPE"},
+        locked_in_ledger=True,
+        created_at_utc=now,
+        resolve_at_utc=now + timedelta(days=3),
+    )
+    store.upsert_opportunity_setup(setup)
+
+    app = create_dashboard_app(
+        vault_dir=Path("crux-vault"),
+        ledger_path=ledger_path,
+        db_path=db_path,
+        shadow_db_path=tmp_path / "shadow.db",
+    )
+    client = TestClient(app)
+
+    # 1. Open SHORT trade from setup_id ($50 entry, $2000 size)
+    r_open = client.post("/api/journal", json={"setup_id": "OPP-JRN-001", "size_usd": "2000", "notes": "Scaled short"})
+    assert r_open.status_code == 200
+    tr = r_open.json()["trade"]
+    assert tr["asset_symbol"] == "HYPE"
+    assert tr["direction"] == "SHORT"
+    assert tr["entry_price_usd"] == "50.00"
+    assert tr["status"] == "OPEN"
+    tid = tr["trade_id"]
+
+    # 2. List journal shows setup_id in taken_setup_ids
+    r_list = client.get("/api/journal?live_prices=false")
+    assert r_list.status_code == 200
+    assert "OPP-JRN-001" in r_list.json()["taken_setup_ids"]
+    assert r_list.json()["summary"]["open_count"] == 1
+
+    # 3. Close SHORT at $45 -> +10.00% (+$200.00) exact Decimal PnL
+    r_close = client.post(f"/api/journal/{tid}/close", json={"exit_price_usd": "45.00"})
+    assert r_close.status_code == 200
+    closed = r_close.json()["trade"]
+    assert closed["status"] == "CLOSED"
+    assert closed["realized_pnl_pct"] == "10.00"
+    assert closed["realized_pnl_usd"] == "200.00"
+
+    r_list2 = client.get("/api/journal?live_prices=false")
+    assert r_list2.json()["summary"]["win_rate_pct"] == "100.0"
+    assert r_list2.json()["summary"]["total_realized_pnl_usd"] == "200.00"
+
+    # 4. Reject invalid explicit fills & extreme unbounded size_usd cleanly (HTTP 400)
+    assert client.post("/api/journal", json={"setup_id": "OPP-JRN-001", "entry_price_usd": "-5"}).status_code == 400
+    assert client.post("/api/journal", json={"setup_id": "OPP-JRN-001", "size_usd": "1E+30"}).status_code == 400
+
+    # 5. CRUX_PUBLIC_READONLY=1 blocks BOTH private GET and mutating POST/DELETE on /api/journal
+    monkeypatch.setenv("CRUX_PUBLIC_READONLY", "1")
+    assert client.get("/api/journal?live_prices=false").status_code == 403
+    r_blocked = client.post("/api/journal", json={"setup_id": "OPP-JRN-001"})
+    assert r_blocked.status_code == 403
+    r_del_blocked = client.delete(f"/api/journal/{tid}")
+    assert r_del_blocked.status_code == 403
+    monkeypatch.delenv("CRUX_PUBLIC_READONLY", raising=False)
+
+    # 6. Delete succeeds when not readonly
+    r_del = client.delete(f"/api/journal/{tid}")
+    assert r_del.status_code == 200
+    assert len(client.get("/api/journal?live_prices=false").json()["trades"]) == 0

@@ -667,6 +667,43 @@
       font-size: 11.5px; padding: 6px 10px; border-radius: 7px;
       background: rgba(96, 165, 250, 0.08); border: 1px solid rgba(96, 165, 250, 0.25); color: #bfdbfe;
     }
+    .opp-shadow-note.confirm {
+      background: var(--state-ok-bg); border-color: var(--state-ok-bd); color: #a7f3d0;
+    }
+    .opp-shadow-note.conflict {
+      background: var(--state-crit-bg); border-color: var(--state-crit-bd); color: #fecdd3;
+    }
+    .opp-unlock-note {
+      font-size: 11.5px; padding: 6px 10px; border-radius: 7px;
+      background: var(--state-warn-bg); border: 1px solid var(--state-warn-bd); color: #fde68a;
+    }
+    .opp-chart-strip {
+      padding: 8px 10px 6px; border-radius: 8px;
+      background: rgba(0, 0, 0, 0.34); border: 1px solid var(--border-subtle);
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .opp-chart-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-size: 11px; color: var(--text-muted);
+    }
+    .opp-chart-svg { width: 100%; height: 76px; display: block; overflow: visible; }
+    .opp-journal-inline {
+      display: none; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 8px 10px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-top);
+      font-size: 12px;
+    }
+    .opp-journal-inline.open { display: flex; }
+    .opp-journal-inline input {
+      width: 110px; padding: 5px 8px; border-radius: 6px;
+      border: 1px solid var(--border-subtle); background: rgba(0, 0, 0, 0.45);
+      color: var(--text-primary); font-size: 12px; font-family: var(--font-mono);
+    }
+    .btn-mini.taken {
+      background: var(--state-ok-bg); border-color: var(--state-ok-bd); color: #a7f3d0;
+    }
+    .pnl-pos { color: var(--state-ok); font-weight: 600; }
+    .pnl-neg { color: var(--state-crit); font-weight: 600; }
 
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -857,6 +894,7 @@
                   <button class="subtab-btn" data-opp-engine="hl_whales" onclick="setOppEngineFilter('hl_whales')">HL Whales</button>
                   <button class="subtab-btn" data-opp-engine="fee_breakouts" onclick="setOppEngineFilter('fee_breakouts')">Fee Breakouts</button>
                   <button class="subtab-btn" data-opp-engine="gov_catalysts" onclick="setOppEngineFilter('gov_catalysts')">Gov Catalysts</button>
+                  <button class="subtab-btn" data-opp-engine="cex_flows" onclick="setOppEngineFilter('cex_flows')">CEX Flows</button>
                 </div>
               </div>
 
@@ -1120,6 +1158,34 @@
                 </div>
               </div>
 
+              <div style="margin-top:20px;" data-testid="trade-journal-section">
+                <div class="section-head">
+                  <h3 class="section-title" style="font-size:14px;">My Trade Journal (Trades I Actually Took)</h3>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="meta-tag mono" id="journal-summary-pill">0 open · 0 closed</span>
+                    <button class="btn-mini" onclick="loadJournal(true)">Refresh Live PnL</button>
+                  </div>
+                </div>
+                <p class="section-sub" style="margin-bottom:10px;">Click <strong>+ I Took This</strong> on any Opportunity Setup Card to track your real entries, position size, and live mark-to-market PnL separately from Crux's automated ledger.</p>
+                <div class="kpi-grid" id="journal-kpis" style="margin-bottom:12px;"></div>
+                <div style="overflow-x:auto;">
+                  <table class="data-table" data-testid="trade-journal-table">
+                    <thead>
+                      <tr>
+                        <th>Token</th>
+                        <th>Side</th>
+                        <th>Entry → Live / Exit</th>
+                        <th>Size</th>
+                        <th>PnL</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="journal-table-body"><tr><td colspan="7" style="color:var(--text-muted);">No personal trades logged yet — click "+ I Took This" on any Setup Card.</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+
               <div style="margin-top:20px;">
                 <div class="section-head"><h3 class="section-title" style="font-size:14px;">Locked Forward Predictions</h3></div>
                 <div style="overflow-x:auto;">
@@ -1264,6 +1330,11 @@
       oppHorizonFilter: 'all',
       oppEngineFilter: 'all',
       oppShowAll: false,
+      journalData: null,
+      journalReqSeq: 0,
+      journalError: null,
+      journalPublicHidden: false,
+      chartCache: {},
     };
 
     const CHOKEPOINT_LABELS = {
@@ -1435,11 +1506,11 @@
         const el = document.getElementById(`view-${v}`);
         if (el) el.style.display = (v === view) ? 'flex' : 'none';
       });
-      if (view === 'opportunities') loadOpportunities();
+      if (view === 'opportunities') { loadOpportunities(); loadJournal(false); }
       if (view === 'radar') { loadPortfolio(); loadRadar(); }
       if (view === 'compare' && !state.compareLoaded) { loadComparePreset(['aave', 'compound', 'morpho']); }
       if (view === 'contagion') { loadPortfolio().catch(() => {}).finally(() => loadContagion(state.contagionOrigin)); }
-      if (view === 'scoreboard') loadScoreboard();
+      if (view === 'scoreboard') { loadScoreboard(); loadJournal(true); }
       if (view === 'baselines' && !state.baselinesLoaded) loadBaselines();
     }
 
@@ -1756,7 +1827,7 @@
               hl_whales: 'HL Whales + Squeezes (1–3d)',
               fee_breakouts: 'DefiLlama Fee Breakouts (7–30d)',
               gov_catalysts: 'Governance Catalysts (7–30d)',
-              cex_flows: 'Top-Holder CEX Flows (Shadow)',
+              cex_flows: 'Top-Holder CEX Flows (Scored)',
               multi_engine: 'Multi-Engine Confluence',
             };
             engBody.innerHTML = (engPerf.engines || []).map(row => {
@@ -2557,11 +2628,12 @@
       }
 
       const venueLabels = { hyperliquid: 'Hyperliquid ↗', tradoor: 'Tradoor ↗', jupiter: 'Jupiter ↗', defillama: 'DefiLlama ↗', snapshot: 'Snapshot ↗', forum: 'Forum ↗' };
+      const takenIds = new Set(state.journalData?.taken_setup_ids || []);
       box.innerHTML = visible.map(s => {
         const dirCls = s.direction.includes('LONG') ? 'ok' : (s.direction.includes('SHORT') ? 'crit' : 'warn');
         const scoreNum = Number(s.score || 0);
         const scoreCls = scoreNum >= 80 ? 'high' : (scoreNum >= 70 ? 'mid' : '');
-        const px = s.reference_price_usd ? `$${Number(s.reference_price_usd).toLocaleString(undefined, { maximumFractionDigits: 4 })}` : 'n/a';
+        const px = s.reference_price_usd ? fmtPrice(s.reference_price_usd) : 'n/a';
         const unlinkedBadge = s.linkage_status === 'PERP_ONLY_UNLINKED'
           ? '<span class="flag-pill warn" title="Auto-discovered Hyperliquid perp not linked to an audited contract in registry.yaml">PERP ONLY — UNLINKED</span>'
           : '';
@@ -2574,9 +2646,20 @@
           ? fmtProofs(s.bear_risk)
           : 'Click Scan Now to run 1-pass Blind Bear Gate-D2 check.';
         const invText = s.invalidation?.condition ? esc(s.invalidation.condition) : '—';
+        const cexPts = Number(s.sub_scores?.cex_flow_confirm_pts || 0);
+        const cexCls = cexPts > 0 ? 'confirm' : (cexPts < 0 ? 'conflict' : '');
         const shadowHtml = s.cex_flow_shadow_note
-          ? `<div class="opp-shadow-note"><strong>Shadow CEX Flow Confirmation:</strong> ${fmtProofs(s.cex_flow_shadow_note)}</div>`
+          ? `<div class="opp-shadow-note ${cexCls}"><strong>Smart-Money CEX Flow:</strong> ${fmtProofs(s.cex_flow_shadow_note)}</div>`
           : '';
+        const unlockHtml = s.unlock_warning
+          ? `<div class="opp-unlock-note" data-testid="unlock-cliff-badge"><strong>⚠️ Token Unlock Cliff:</strong> ${fmtProofs(s.unlock_warning)}</div>`
+          : '';
+        const isTaken = takenIds.has(s.setup_id);
+        const journalBtn = (data.public_readonly || state.journalPublicHidden)
+          ? ''
+          : isTaken
+            ? `<button class="btn-mini taken" data-testid="btn-in-journal" data-setup-id="${esc(s.setup_id)}" onclick="switchView('scoreboard')">✓ In Journal</button>`
+            : `<button class="btn-mini" data-testid="btn-take-trade" data-setup-id="${esc(s.setup_id)}" onclick="toggleQuickJournalForm(this.dataset.setupId)">+ I Took This</button>`;
         const linksHtml = Object.entries(s.venue_links || {}).map(([k, url]) =>
           `<a class="btn-mini" href="${esc(url)}" target="_blank" rel="noopener">${esc(venueLabels[k] || k)}</a>`
         ).join('');
@@ -2587,6 +2670,9 @@
         const proofBtn = primaryRid
           ? `<button class="proof-pill" data-rid="${esc(primaryRid)}" onclick="inspectAnyReceipt(this.dataset.rid)">✓ Receipt ${esc(primaryRid.slice(0, 8))}</button>`
           : '';
+        const chartDomId = `opp-chart-${String(s.setup_id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        const jFormId = `jform-${String(s.setup_id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        const defaultEntry = s.reference_price_usd ? String(s.reference_price_usd) : '';
         return `
           <article class="opp-card" data-testid="opportunity-card">
             <div class="opp-card-head">
@@ -2604,6 +2690,12 @@
                 <span class="opp-score-badge mono num ${scoreCls}">${esc(s.score)}<span style="font-size:11px;opacity:0.7;">/100</span></span>
               </div>
             </div>
+            <div class="opp-chart-strip" id="${esc(chartDomId)}" data-testid="opp-mini-chart">
+              <div class="opp-chart-head">
+                <span class="mono">72h Price Action · ${esc(s.asset_symbol)}</span>
+                <span class="mono" style="opacity:0.7;">Loading live candles...</span>
+              </div>
+            </div>
             <div class="opp-why">${whyFmt}</div>
             <div class="opp-grid-2">
               <div class="opp-box bear">
@@ -2615,14 +2707,369 @@
                 <div>${invText}</div>
               </div>
             </div>
+            ${unlockHtml}
             ${shadowHtml}
+            <div class="opp-journal-inline" id="${esc(jFormId)}">
+              <span style="color:var(--text-secondary);font-weight:500;">Log ${esc(s.asset_symbol)}:</span>
+              <input type="text" id="${esc(jFormId)}-entry" value="${esc(defaultEntry)}" placeholder="Entry $" aria-label="Entry price USD" />
+              <input type="text" id="${esc(jFormId)}-size" value="" placeholder="Size $ (opt)" aria-label="Position size USD" />
+              <input type="text" id="${esc(jFormId)}-notes" value="" placeholder="Note (opt)" style="width:150px;font-family:inherit;" aria-label="Trade note" />
+              <button class="btn-mini primary" style="background:rgba(52,211,153,0.16);border-color:rgba(52,211,153,0.45);color:#a7f3d0;" data-setup-id="${esc(s.setup_id)}" onclick="submitQuickJournalTrade(this.dataset.setupId)">Confirm</button>
+              <button class="btn-mini" data-setup-id="${esc(s.setup_id)}" onclick="toggleQuickJournalForm(this.dataset.setupId)">Cancel</button>
+            </div>
             <div class="opp-footer">
-              <div class="opp-links">${linksHtml}${researchBtn}</div>
+              <div class="opp-links">${journalBtn}${linksHtml}${researchBtn}</div>
               <div class="opp-links">${proofBtn}</div>
             </div>
           </article>
         `;
       }).join('');
+      hydrateVisibleOpportunityCharts(visible);
+    }
+
+    function fmtPrice(raw) {
+      if (raw == null || raw === '') return '—';
+      const n = Number(raw);
+      if (Number.isNaN(n) || !Number.isFinite(n)) return String(raw);
+      const abs = Math.abs(n);
+      if (abs === 0) return '$0';
+      if (abs < 0.01) return `$${n.toPrecision(4)}`;
+      if (abs < 1) return `$${n.toLocaleString(undefined, { maximumFractionDigits: 6 })}`;
+      return `$${n.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
+    }
+
+    function parseInvalidationPrice(setup) {
+      const cond = String(setup.invalidation?.condition || '');
+      const m = cond.match(/\$([0-9][0-9,]*(?:\.[0-9]+)?)/);
+      if (!m) return null;
+      const val = Number(m[1].replace(/,/g, ''));
+      if (!val || Number.isNaN(val) || !Number.isFinite(val)) return null;
+      return val;
+    }
+
+    function renderMiniChartInto(el, setup, chartData) {
+      if (!el) return;
+      const candles = (chartData && chartData.candles) || [];
+      if (!candles.length) {
+        el.innerHTML = `<div class="opp-chart-head"><span class="mono">72h Price Action · ${esc(setup.asset_symbol)}</span><span style="color:var(--text-muted);">Live candle feed unavailable</span></div>`;
+        return;
+      }
+      const refPx = Number(setup.reference_price_usd || 0);
+      const rawInvPx = parseInvalidationPrice(setup);
+      const latestPx = Number(chartData.latest_price || candles[candles.length - 1].c);
+      const highs = candles.map(c => Number(c.h));
+      const lows = candles.map(c => Number(c.l));
+      const cMin = Math.min(...lows);
+      const cMax = Math.max(...highs);
+      // Display-geometry check only: plot invalidation line only if within visible chart scale
+      const invPx = (rawInvPx !== null && cMin > 0 && rawInvPx >= cMin * 0.4 && rawInvPx <= cMax * 2.5) ? rawInvPx : null;
+      let maxP = Math.max(...highs, refPx || -Infinity, invPx || -Infinity);
+      let minP = Math.min(...lows, refPx || Infinity, invPx || Infinity);
+      if (!Number.isFinite(minP) || !Number.isFinite(maxP) || maxP <= minP) {
+        maxP = latestPx * 1.02;
+        minP = latestPx * 0.98;
+      }
+      const pad = (maxP - minP) * 0.12;
+      maxP += pad;
+      minP -= pad;
+      const span = maxP - minP || 1;
+      const W = 600;
+      const H = 74;
+      const yFor = (p) => (H - ((p - minP) / span) * (H - 8) - 4).toFixed(1);
+      const step = W / Math.max(candles.length, 1);
+
+      let sinceHtml = '';
+      if (chartData.change_since_ref_pct !== null && chartData.change_since_ref_pct !== undefined) {
+        const dirPct = Number(chartData.change_since_ref_pct);
+        const cls = dirPct >= 0 ? 'pnl-pos' : 'pnl-neg';
+        const sign = dirPct > 0 ? '+' : '';
+        sinceHtml = `<span class="mono num ${cls}">${sign}${esc(chartData.change_since_ref_pct)}% since ref</span>`;
+      }
+
+      const bars = candles.map((c, i) => {
+        const x = (i * step + step * 0.5).toFixed(1);
+        const o = Number(c.o);
+        const cl = Number(c.c);
+        const hi = Number(c.h);
+        const lo = Number(c.l);
+        const up = cl >= o;
+        const col = up ? 'rgba(52, 211, 153, 0.85)' : 'rgba(251, 113, 133, 0.85)';
+        const yHi = yFor(hi);
+        const yLo = yFor(lo);
+        const yTop = yFor(Math.max(o, cl));
+        const yBot = yFor(Math.min(o, cl));
+        const bh = Math.max(1.2, Number(yBot) - Number(yTop)).toFixed(1);
+        const bw = Math.max(1.8, Math.min(6, step * 0.62)).toFixed(1);
+        const bx = (Number(x) - Number(bw) / 2).toFixed(1);
+        return `<line x1="${x}" y1="${yHi}" x2="${x}" y2="${yLo}" stroke="${col}" stroke-width="1"/><rect x="${bx}" y="${yTop}" width="${bw}" height="${bh}" fill="${col}" rx="0.8"><title>${esc(c.iso)} UTC · O:${esc(c.o)} H:${esc(c.h)} L:${esc(c.l)} C:${esc(c.c)}</title></rect>`;
+      }).join('');
+
+      const refLine = refPx > 0
+        ? `<line x1="0" y1="${yFor(refPx)}" x2="${W}" y2="${yFor(refPx)}" stroke="#60a5fa" stroke-width="1.2" stroke-dasharray="4 3"/><text x="4" y="${Math.max(11, Number(yFor(refPx)) - 3)}" fill="#93c5fd" font-size="9.5" font-family="monospace">REF ${esc(fmtPrice(refPx))}</text>`
+        : '';
+      const invLine = invPx !== null
+        ? `<line x1="0" y1="${yFor(invPx)}" x2="${W}" y2="${yFor(invPx)}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3 3"/><text x="${W - 112}" y="${Math.max(11, Number(yFor(invPx)) - 3)}" fill="#fde68a" font-size="9.5" font-family="monospace">INVAL ${esc(fmtPrice(invPx))}</text>`
+        : '';
+
+      const chg72 = chartData.change_period_pct !== null && chartData.change_period_pct !== undefined
+        ? `${Number(chartData.change_period_pct) > 0 ? '+' : ''}${chartData.change_period_pct}% (72h)`
+        : '';
+
+      el.innerHTML = `
+        <div class="opp-chart-head">
+          <span class="mono">72h ${esc(chartData.interval || '1h')} · Live <strong>${esc(fmtPrice(latestPx))}</strong> ${esc(chg72)}</span>
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${sinceHtml}
+            <span class="mono">H ${esc(fmtPrice(chartData.high_period || maxP))} · L ${esc(fmtPrice(chartData.low_period || minP))}</span>
+          </div>
+        </div>
+        <svg class="opp-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(setup.asset_symbol)} 72 hour price chart">
+          ${bars}
+          ${refLine}
+          ${invLine}
+        </svg>
+      `;
+    }
+
+    async function hydrateVisibleOpportunityCharts(visibleSetups) {
+      const CHART_TTL_MS = 120000;
+      await Promise.all(visibleSetups.map(async (s) => {
+        const domId = `opp-chart-${String(s.setup_id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        const el = document.getElementById(domId);
+        if (!el) return;
+        const sym = String(s.asset_symbol || '').toUpperCase();
+        if (!sym) return;
+        const cacheKey = `${sym}:${s.reference_price_usd || ''}:${s.direction || ''}`;
+        const cached = state.chartCache[cacheKey];
+        if (cached && (Date.now() - cached.ts) < CHART_TTL_MS) {
+          renderMiniChartInto(el, s, cached.data);
+          return;
+        }
+        try {
+          const qs = new URLSearchParams({ hours: '72', interval: '1h' });
+          if (s.reference_price_usd) qs.set('ref_price', String(s.reference_price_usd));
+          if (s.direction) qs.set('direction', String(s.direction));
+          const resp = await fetch(`/api/charts/${encodeURIComponent(sym)}?${qs.toString()}`);
+          if (!resp.ok) {
+            renderMiniChartInto(el, s, { candles: [] });
+            return;
+          }
+          const data = await resp.json();
+          if (data && Array.isArray(data.candles) && data.candles.length) {
+            state.chartCache[cacheKey] = { ts: Date.now(), data };
+          }
+          renderMiniChartInto(document.getElementById(domId), s, data);
+        } catch {
+          renderMiniChartInto(document.getElementById(domId), s, { candles: [] });
+        }
+      }));
+    }
+
+    function syncOpportunityJournalButtons() {
+      const takenIds = new Set(state.journalData?.taken_setup_ids || []);
+      document.querySelectorAll('[data-testid="btn-take-trade"], [data-testid="btn-in-journal"]').forEach((btn) => {
+        const sid = btn.dataset.setupId;
+        if (!sid) return;
+        if (takenIds.has(sid)) {
+          btn.classList.add('taken');
+          btn.dataset.testid = 'btn-in-journal';
+          btn.textContent = '✓ In Journal';
+          btn.onclick = () => switchView('scoreboard');
+        }
+      });
+    }
+
+    function toggleQuickJournalForm(setupId) {
+      const formId = `jform-${String(setupId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      const el = document.getElementById(formId);
+      if (el) el.classList.toggle('open');
+    }
+
+    async function submitQuickJournalTrade(setupId) {
+      const formId = `jform-${String(setupId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      const entry = document.getElementById(`${formId}-entry`)?.value?.trim() || null;
+      const size = document.getElementById(`${formId}-size`)?.value?.trim() || null;
+      const notes = document.getElementById(`${formId}-notes`)?.value?.trim() || '';
+      try {
+        const resp = await fetch('/api/journal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            setup_id: setupId,
+            entry_price_usd: entry || null,
+            size_usd: size || null,
+            notes,
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showToast(`Could not log trade: ${data.detail || `HTTP ${resp.status}`}`);
+          return;
+        }
+        showToast(`Logged ${data.trade.direction} ${data.trade.asset_symbol} @ ${fmtPrice(data.trade.entry_price_usd)} in My Trade Journal.`);
+        await loadJournal(false);
+        renderOpportunities();
+      } catch (e) {
+        showToast(`Trade journal error: ${e}`);
+      }
+    }
+
+    async function loadJournal(livePrices = true) {
+      const seq = ++state.journalReqSeq;
+      try {
+        const resp = await fetch(`/api/journal?live_prices=${livePrices ? 'true' : 'false'}`);
+        if (seq !== state.journalReqSeq) return;
+        if (resp.status === 403) {
+          state.journalPublicHidden = true;
+          state.journalError = null;
+          renderJournal();
+          return;
+        }
+        if (!resp.ok) {
+          state.journalError = `Refresh failed (HTTP ${resp.status})`;
+          renderJournal();
+          return;
+        }
+        state.journalPublicHidden = false;
+        state.journalError = null;
+        state.journalData = await resp.json();
+        renderJournal();
+        syncOpportunityJournalButtons();
+      } catch (e) {
+        if (seq !== state.journalReqSeq) return;
+        state.journalError = `Refresh error: ${e}`;
+        renderJournal();
+      }
+    }
+
+    function renderJournal() {
+      const data = state.journalData;
+      const body = document.getElementById('journal-table-body');
+      const kpiEl = document.getElementById('journal-kpis');
+      const pill = document.getElementById('journal-summary-pill');
+      if (!body) return;
+      if (state.journalPublicHidden) {
+        if (pill) pill.textContent = 'Private (read-only mode)';
+        if (kpiEl) kpiEl.innerHTML = '';
+        body.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">Personal Trade Journal is hidden in public read-only mode.</td></tr>';
+        return;
+      }
+      if (!data) {
+        if (state.journalError) {
+          if (pill) pill.textContent = 'Unavailable';
+          body.innerHTML = `<tr><td colspan="7" style="color:var(--state-warn);">${esc(state.journalError)}</td></tr>`;
+        }
+        return;
+      }
+      const sum = data.summary || {};
+      if (pill) {
+        pill.textContent = state.journalError
+          ? `${sum.open_count || 0} open · ${sum.closed_count || 0} closed (stale: ${state.journalError})`
+          : `${sum.open_count || 0} open · ${sum.closed_count || 0} closed`;
+      }
+      if (kpiEl) {
+        const wr = sum.win_rate_pct !== null && sum.win_rate_pct !== undefined ? `${sum.win_rate_pct}%` : '—';
+        const avg = sum.avg_realized_pnl_pct !== null && sum.avg_realized_pnl_pct !== undefined
+          ? `${Number(sum.avg_realized_pnl_pct) > 0 ? '+' : ''}${sum.avg_realized_pnl_pct}%`
+          : '—';
+        const unrl = sum.total_unrealized_pnl_usd !== null && sum.total_unrealized_pnl_usd !== undefined
+          ? `${Number(sum.total_unrealized_pnl_usd) >= 0 ? '+' : '-'}$${Math.abs(Number(sum.total_unrealized_pnl_usd)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : '—';
+        const rl = sum.total_realized_pnl_usd !== null && sum.total_realized_pnl_usd !== undefined
+          ? `${Number(sum.total_realized_pnl_usd) >= 0 ? '+' : '-'}$${Math.abs(Number(sum.total_realized_pnl_usd)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : '—';
+        kpiEl.innerHTML = `
+          <div class="kpi-card"><div class="kpi-label">Open Trades</div><div class="kpi-val num">${sum.open_count || 0}</div><div class="kpi-meta">Marked live via Hyperliquid</div></div>
+          <div class="kpi-card"><div class="kpi-label">Personal Win Rate</div><div class="kpi-val num">${esc(wr)}</div><div class="kpi-meta">${sum.wins || 0} / ${sum.closed_count || 0} closed wins</div></div>
+          <div class="kpi-card"><div class="kpi-label">Avg Closed Return</div><div class="kpi-val num">${esc(avg)}</div><div class="kpi-meta">Realized USD: ${esc(rl)}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Open Unrealized PnL</div><div class="kpi-val num">${esc(unrl)}</div><div class="kpi-meta">Enter Size $ to track USD PnL</div></div>
+        `;
+      }
+
+      const trades = data.trades || [];
+      if (!trades.length) {
+        body.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">No personal trades logged yet — click "+ I Took This" on any Setup Card.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = trades.map(t => {
+        const sideCls = t.direction === 'LONG' ? 'ok' : 'crit';
+        const isClosed = t.status === 'CLOSED';
+        const entryFmt = fmtPrice(t.entry_price_usd);
+        const curPxRaw = isClosed ? t.exit_price_usd : t.live_price_usd;
+        const curFmt = curPxRaw ? fmtPrice(curPxRaw) : '—';
+        const pnlPctRaw = isClosed ? t.realized_pnl_pct : t.unrealized_pnl_pct;
+        const pnlUsdRaw = isClosed ? t.realized_pnl_usd : t.unrealized_pnl_usd;
+        let pnlHtml = '<span style="color:var(--text-muted);">—</span>';
+        if (pnlPctRaw !== null && pnlPctRaw !== undefined) {
+          const n = Number(pnlPctRaw);
+          const cls = n >= 0 ? 'pnl-pos' : 'pnl-neg';
+          const sign = n > 0 ? '+' : '';
+          const usdStr = pnlUsdRaw !== null && pnlUsdRaw !== undefined
+            ? ` (${Number(pnlUsdRaw) >= 0 ? '+' : '-'}$${Math.abs(Number(pnlUsdRaw)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+            : '';
+          pnlHtml = `<span class="mono num ${cls}">${sign}${esc(pnlPctRaw)}%${esc(usdStr)}</span>`;
+        }
+        const sizeFmt = t.size_usd ? fmtUsd(t.size_usd) : '—';
+        const stCls = isClosed ? 'warn' : 'ok';
+        const actions = isClosed
+          ? `<button class="btn-mini" data-tid="${esc(t.trade_id)}" onclick="deleteJournalTrade(this.dataset.tid)">Remove</button>`
+          : `<button class="btn-mini" data-tid="${esc(t.trade_id)}" onclick="closeJournalTrade(this.dataset.tid, true)">Close @ Live</button> <button class="btn-mini" data-tid="${esc(t.trade_id)}" onclick="closeJournalTrade(this.dataset.tid, false)">Close @ Price</button> <button class="btn-mini" data-tid="${esc(t.trade_id)}" onclick="deleteJournalTrade(this.dataset.tid)">Remove</button>`;
+        const noteSub = t.notes ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${esc(t.notes)}</div>` : '';
+        return `
+          <tr>
+            <td><strong>${esc(t.asset_symbol)}</strong><div style="font-size:11px;color:var(--text-muted);">${esc((t.opened_at_utc || '').slice(0, 10))}</div>${noteSub}</td>
+            <td><span class="flag-pill ${sideCls}" style="padding:2px 7px;font-size:11px;">${esc(t.direction)}</span></td>
+            <td class="mono num">${esc(entryFmt)} → ${esc(curFmt)}</td>
+            <td class="mono num">${esc(sizeFmt)}</td>
+            <td>${pnlHtml}</td>
+            <td><span class="flag-pill ${stCls}" style="padding:2px 7px;font-size:11px;">${esc(t.status)}</span></td>
+            <td class="nowrap">${actions}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function closeJournalTrade(tradeId, useLive = true) {
+      let exitPx = null;
+      if (!useLive) {
+        exitPx = window.prompt('Enter exit price (USD):');
+        if (!exitPx) return;
+      }
+      try {
+        const resp = await fetch(`/api/journal/${encodeURIComponent(tradeId)}/close`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ exit_price_usd: exitPx }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showToast(`Close failed: ${data.detail || `HTTP ${resp.status}`}`);
+          return;
+        }
+        const tr = data.trade;
+        showToast(`Closed ${tr.direction} ${tr.asset_symbol} @ $${tr.exit_price_usd} (${tr.realized_pnl_pct}%).`);
+        await loadJournal(true);
+        renderOpportunities();
+      } catch (e) {
+        showToast(`Close error: ${e}`);
+      }
+    }
+
+    async function deleteJournalTrade(tradeId) {
+      try {
+        const resp = await fetch(`/api/journal/${encodeURIComponent(tradeId)}`, { method: 'DELETE' });
+        if (!resp.ok) {
+          const d = await resp.json().catch(() => ({}));
+          showToast(`Remove failed: ${d.detail || `HTTP ${resp.status}`}`);
+          return;
+        }
+        showToast('Removed trade from journal.');
+        await loadJournal(true);
+        renderOpportunities();
+      } catch (e) {
+        showToast(`Remove error: ${e}`);
+      }
     }
 
     (async function init() {
@@ -2631,6 +3078,7 @@
           document.getElementById('welcome-strip').style.display = 'none';
         }
       } catch {}
+      await loadJournal(false);
       await Promise.all([loadOpportunities(), loadOverview(), loadProtocols(), loadWatchdogStatus(), loadPortfolio()]);
       await reloadProtocolDetail();
     })();

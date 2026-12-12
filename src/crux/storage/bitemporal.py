@@ -3,16 +3,39 @@
 from __future__ import annotations
 
 import json
+import secrets
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 from ..schemas.claims import BiTemporalClaim
 from ..schemas.opportunity import OpportunitySetup
 from ..schemas.receipts import EvidenceReceipt
+
+
+def compute_trade_pnl_decimal(
+    *,
+    direction: str,
+    entry_price_usd: Decimal,
+    exit_or_mark_price_usd: Decimal,
+    size_usd: Decimal | None = None,
+) -> tuple[Decimal, Decimal | None]:
+    """Compute directional percentage & optional USD PnL using exact Decimal math."""
+    if entry_price_usd <= Decimal("0") or exit_or_mark_price_usd <= Decimal("0"):
+        return Decimal("0.00"), (Decimal("0.00") if size_usd is not None else None)
+    norm_dir = direction.strip().upper()
+    if "SHORT" in norm_dir:
+        raw_pct = ((entry_price_usd - exit_or_mark_price_usd) / entry_price_usd) * Decimal("100")
+    else:
+        raw_pct = ((exit_or_mark_price_usd - entry_price_usd) / entry_price_usd) * Decimal("100")
+    pnl_pct = raw_pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+    pnl_usd: Decimal | None = None
+    if size_usd is not None and size_usd > Decimal("0"):
+        pnl_usd = ((raw_pct / Decimal("100")) * size_usd).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+    return pnl_pct, pnl_usd
 
 
 @dataclass(frozen=True)
@@ -140,6 +163,9 @@ class BiTemporalStore:
                     bear_risk TEXT,
                     bear_gate_d2_passed INTEGER NOT NULL DEFAULT 0,
                     cex_flow_shadow_note TEXT,
+                    unlock_warning TEXT,
+                    unlock_days_away INTEGER,
+                    unlock_pct_supply TEXT,
                     receipt_ids_json TEXT NOT NULL,
                     metrics_json TEXT NOT NULL,
                     venue_links_json TEXT NOT NULL,
@@ -161,12 +187,49 @@ class BiTemporalStore:
                     ON opportunity_setups(status, created_at_utc DESC);
                 CREATE INDEX IF NOT EXISTS idx_opp_symbol_dir
                     ON opportunity_setups(asset_symbol, direction, horizon, created_at_utc DESC);
+
+                CREATE TABLE IF NOT EXISTS trade_journal (
+                    trade_id TEXT PRIMARY KEY,
+                    setup_id TEXT,
+                    asset_symbol TEXT NOT NULL,
+                    protocol_slug TEXT,
+                    display_name TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    entry_price_usd TEXT NOT NULL,
+                    invalidation_price_usd TEXT,
+                    size_usd TEXT,
+                    notes TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'OPEN',
+                    opened_at_utc TEXT NOT NULL,
+                    closed_at_utc TEXT,
+                    exit_price_usd TEXT,
+                    realized_pnl_pct TEXT,
+                    realized_pnl_usd TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_journal_status_opened
+                    ON trade_journal(status, opened_at_utc DESC);
+                CREATE INDEX IF NOT EXISTS idx_journal_setup
+                    ON trade_journal(setup_id);
                 """
             )
-            # Non-destructive schema migration for existing runtime DBs created before reserved_cost_usd
-            cols = {row["name"] for row in conn.execute("PRAGMA table_info(budget_ledger)").fetchall()}
-            if "reserved_cost_usd" not in cols:
-                conn.execute("ALTER TABLE budget_ledger ADD COLUMN reserved_cost_usd REAL NOT NULL DEFAULT 0.0;")
+            # Non-destructive serialized schema migrations for existing runtime DBs
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                cols = {row["name"] for row in conn.execute("PRAGMA table_info(budget_ledger)").fetchall()}
+                if "reserved_cost_usd" not in cols:
+                    conn.execute("ALTER TABLE budget_ledger ADD COLUMN reserved_cost_usd REAL NOT NULL DEFAULT 0.0;")
+                opp_cols = {row["name"] for row in conn.execute("PRAGMA table_info(opportunity_setups)").fetchall()}
+                if "unlock_warning" not in opp_cols:
+                    conn.execute("ALTER TABLE opportunity_setups ADD COLUMN unlock_warning TEXT;")
+                if "unlock_days_away" not in opp_cols:
+                    conn.execute("ALTER TABLE opportunity_setups ADD COLUMN unlock_days_away INTEGER;")
+                if "unlock_pct_supply" not in opp_cols:
+                    conn.execute("ALTER TABLE opportunity_setups ADD COLUMN unlock_pct_supply TEXT;")
+                conn.commit()
+            except sqlite3.OperationalError as exc:
+                conn.rollback()
+                if "duplicate column name" not in str(exc).lower():
+                    raise
 
     def upsert_receipt(self, rcpt: EvidenceReceipt) -> None:
         with self._connect() as conn:
@@ -681,19 +744,25 @@ class BiTemporalStore:
                     direction, primary_engine, engines_fired_json, score, sub_scores_json,
                     horizon, reference_price_usd, btc_benchmark_price_usd, day_volume_usd,
                     depth_2pct_usd, why_now, invalidation_json, bear_risk, bear_gate_d2_passed,
-                    cex_flow_shadow_note, receipt_ids_json, metrics_json, venue_links_json,
+                    cex_flow_shadow_note, unlock_warning, unlock_days_away, unlock_pct_supply,
+                    receipt_ids_json, metrics_json, venue_links_json,
                     traps_detected_json, locked_in_ledger, ledger_commit_hash, created_at_utc,
                     resolve_at_utc, status
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN'
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN'
                 )
                 ON CONFLICT(setup_id) DO UPDATE SET
+                    primary_engine = excluded.primary_engine,
+                    engines_fired_json = excluded.engines_fired_json,
                     score = excluded.score,
                     sub_scores_json = excluded.sub_scores_json,
                     why_now = excluded.why_now,
                     bear_risk = CASE WHEN excluded.bear_risk IS NOT NULL THEN excluded.bear_risk ELSE opportunity_setups.bear_risk END,
                     bear_gate_d2_passed = CASE WHEN excluded.bear_risk IS NOT NULL THEN excluded.bear_gate_d2_passed ELSE opportunity_setups.bear_gate_d2_passed END,
-                    cex_flow_shadow_note = COALESCE(excluded.cex_flow_shadow_note, opportunity_setups.cex_flow_shadow_note),
+                    cex_flow_shadow_note = excluded.cex_flow_shadow_note,
+                    unlock_warning = excluded.unlock_warning,
+                    unlock_days_away = excluded.unlock_days_away,
+                    unlock_pct_supply = excluded.unlock_pct_supply,
                     receipt_ids_json = excluded.receipt_ids_json,
                     metrics_json = excluded.metrics_json,
                     venue_links_json = excluded.venue_links_json,
@@ -722,6 +791,9 @@ class BiTemporalStore:
                     setup.bear_risk,
                     1 if setup.bear_gate_d2_passed else 0,
                     setup.cex_flow_shadow_note,
+                    setup.unlock_warning,
+                    setup.unlock_days_away,
+                    str(setup.unlock_pct_supply) if setup.unlock_pct_supply is not None else None,
                     json.dumps(setup.receipt_ids),
                     json.dumps(setup.metrics, sort_keys=True),
                     json.dumps(setup.venue_links, sort_keys=True),
@@ -732,6 +804,171 @@ class BiTemporalStore:
                     setup.resolve_at_utc.isoformat(),
                 ),
             )
+
+    def get_opportunity_setup_by_id(self, setup_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM opportunity_setups WHERE setup_id = ?", (setup_id,)).fetchone()
+        return self._row_to_opportunity_dict(row) if row is not None else None
+
+    # --- Trade Journal ("I Took This" 1-Click Tracker) ---
+    def open_journal_trade(
+        self,
+        *,
+        asset_symbol: str,
+        direction: str,
+        entry_price_usd: Decimal,
+        display_name: str | None = None,
+        setup_id: str | None = None,
+        protocol_slug: str | None = None,
+        invalidation_price_usd: Decimal | None = None,
+        size_usd: Decimal | None = None,
+        notes: str = "",
+        opened_at_utc: datetime | None = None,
+    ) -> dict[str, Any]:
+        if entry_price_usd <= Decimal("0"):
+            raise ValueError("entry_price_usd must be > 0")
+        now = opened_at_utc or datetime.now(timezone.utc)
+        norm_dir = "SHORT" if "SHORT" in direction.strip().upper() else "LONG"
+        sym = asset_symbol.strip().upper()
+        tid = f"TRD-{now.strftime('%Y%m%d')}-{secrets.token_hex(4)}"
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO trade_journal (
+                    trade_id, setup_id, asset_symbol, protocol_slug, display_name,
+                    direction, entry_price_usd, invalidation_price_usd, size_usd,
+                    notes, status, opened_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)
+                """,
+                (
+                    tid,
+                    setup_id,
+                    sym,
+                    protocol_slug,
+                    (display_name or sym).strip(),
+                    norm_dir,
+                    str(entry_price_usd),
+                    str(invalidation_price_usd) if invalidation_price_usd is not None else None,
+                    str(size_usd) if size_usd is not None and size_usd > Decimal("0") else None,
+                    notes.strip()[:500],
+                    now.isoformat(),
+                ),
+            )
+            row = conn.execute("SELECT * FROM trade_journal WHERE trade_id = ?", (tid,)).fetchone()
+        assert row is not None
+        return self._row_to_journal_dict(row)
+
+    def get_journal_trade(self, trade_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM trade_journal WHERE trade_id = ?", (trade_id,)).fetchone()
+        return self._row_to_journal_dict(row) if row is not None else None
+
+    def list_journal_trades(self, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            if status:
+                if limit > 0:
+                    rows = conn.execute(
+                        "SELECT * FROM trade_journal WHERE status = ? ORDER BY opened_at_utc DESC LIMIT ?",
+                        (status.upper(), limit),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM trade_journal WHERE status = ? ORDER BY opened_at_utc DESC",
+                        (status.upper(),),
+                    ).fetchall()
+            elif limit > 0:
+                rows = conn.execute(
+                    "SELECT * FROM trade_journal ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, opened_at_utc DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM trade_journal ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, opened_at_utc DESC"
+                ).fetchall()
+        return [self._row_to_journal_dict(r) for r in rows]
+
+    def close_journal_trade(
+        self,
+        trade_id: str,
+        *,
+        exit_price_usd: Decimal,
+        notes: str | None = None,
+        closed_at_utc: datetime | None = None,
+    ) -> dict[str, Any]:
+        if exit_price_usd <= Decimal("0"):
+            raise ValueError("exit_price_usd must be > 0")
+        trade = self.get_journal_trade(trade_id)
+        if trade is None:
+            raise KeyError(f"Trade '{trade_id}' not found")
+        if trade["status"] == "CLOSED":
+            return trade
+        entry_px = Decimal(str(trade["entry_price_usd"]))
+        size_d: Decimal | None = None
+        if trade.get("size_usd"):
+            try:
+                size_d = Decimal(str(trade["size_usd"]))
+            except InvalidOperation:
+                size_d = None
+        pnl_pct, pnl_usd = compute_trade_pnl_decimal(
+            direction=str(trade["direction"]),
+            entry_price_usd=entry_px,
+            exit_or_mark_price_usd=exit_price_usd,
+            size_usd=size_d,
+        )
+        now = closed_at_utc or datetime.now(timezone.utc)
+        final_notes = notes.strip()[:500] if notes is not None else str(trade.get("notes") or "")
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE trade_journal
+                SET status = 'CLOSED',
+                    closed_at_utc = ?,
+                    exit_price_usd = ?,
+                    realized_pnl_pct = ?,
+                    realized_pnl_usd = ?,
+                    notes = ?
+                WHERE trade_id = ? AND status = 'OPEN'
+                """,
+                (
+                    now.isoformat(),
+                    str(exit_price_usd),
+                    str(pnl_pct),
+                    str(pnl_usd) if pnl_usd is not None else None,
+                    final_notes,
+                    trade_id,
+                ),
+            )
+            row = conn.execute("SELECT * FROM trade_journal WHERE trade_id = ?", (trade_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"Trade '{trade_id}' not found")
+        _ = cur.rowcount
+        return self._row_to_journal_dict(row)
+
+    def delete_journal_trade(self, trade_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM trade_journal WHERE trade_id = ?", (trade_id,))
+        return cur.rowcount > 0
+
+    @staticmethod
+    def _row_to_journal_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "trade_id": str(row["trade_id"]),
+            "setup_id": row["setup_id"],
+            "asset_symbol": str(row["asset_symbol"]),
+            "protocol_slug": row["protocol_slug"],
+            "display_name": str(row["display_name"]),
+            "direction": str(row["direction"]),
+            "entry_price_usd": str(row["entry_price_usd"]),
+            "invalidation_price_usd": row["invalidation_price_usd"],
+            "size_usd": row["size_usd"],
+            "notes": str(row["notes"] or ""),
+            "status": str(row["status"]),
+            "opened_at_utc": str(row["opened_at_utc"]),
+            "closed_at_utc": row["closed_at_utc"],
+            "exit_price_usd": row["exit_price_usd"],
+            "realized_pnl_pct": row["realized_pnl_pct"],
+            "realized_pnl_usd": row["realized_pnl_usd"],
+        }
 
     def list_opportunity_setups(
         self,
@@ -950,6 +1187,9 @@ class BiTemporalStore:
             "bear_risk": row["bear_risk"],
             "bear_gate_d2_passed": bool(row["bear_gate_d2_passed"]),
             "cex_flow_shadow_note": row["cex_flow_shadow_note"],
+            "unlock_warning": row["unlock_warning"] if "unlock_warning" in row.keys() else None,
+            "unlock_days_away": row["unlock_days_away"] if "unlock_days_away" in row.keys() else None,
+            "unlock_pct_supply": row["unlock_pct_supply"] if "unlock_pct_supply" in row.keys() else None,
             "receipt_ids": json.loads(row["receipt_ids_json"]),
             "metrics": json.loads(row["metrics_json"]),
             "venue_links": json.loads(row["venue_links_json"]),

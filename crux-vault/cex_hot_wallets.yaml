@@ -49,12 +49,18 @@ chains:
     - exchange: binance
       label: Binance Solana 2
       address: "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9"
+    - exchange: binance
+      label: Binance Solana Cold 2
+      address: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
     - exchange: coinbase
       label: Coinbase Solana 2
       address: "H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS"
     - exchange: okx
       label: OKX Solana Hot
       address: "5VCwKtCXgCJ6kit5FybXjvriW3xELsFDhYrPSqtJNmcD"
+    - exchange: bybit
+      label: Bybit Solana Hot
+      address: "AC5RDfQFmDS1deWZos921JfqscXdByf8BKHs5ACWjtW2"
     - exchange: kraken
       label: Kraken Solana Hot
       address: "FWznbcNXWQuHTawe9RxvQ2LdCENssh12dsznf4RiouN5"

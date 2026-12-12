@@ -49,6 +49,7 @@ from .universe import (
     fetch_hyperliquid_perp_universe,
     to_decimal,
 )
+from .unlocks import compute_unlock_score_adjustment, fetch_unlock_cliff_for_asset
 
 AUTO_LOCK_MIN_SCORE = Decimal("70")
 INSTANT_ALERT_MIN_SCORE = Decimal("80")
@@ -395,18 +396,114 @@ async def run_opportunity_scan(
     alerts_sent_count = 0
     alerts_suppressed: list[str] = []
 
-    # Optional lazy import of shadow CEX flow confirmation engine (Slice 4)
-    cex_confirm_fn = None
+    # Optional lazy import of scored CEX flow confirmation engine (EVM + Solana SPL)
+    cex_eval_fn = None
     if include_cex_flows:
         try:
             mod = importlib.import_module("crux.opportunities.cex_flows")
-            cex_confirm_fn = getattr(mod, "annotate_setup_with_shadow_cex_flows", None)
+            cex_eval_fn = getattr(mod, "evaluate_cex_flow_confirmation", None)
         except Exception:
-            cex_confirm_fn = None
+            cex_eval_fn = None
 
     for idx, setup in enumerate(raw_setups):
         updated = setup
-        if updated.score >= AUTO_LOCK_MIN_SCORE or idx < 5:
+        if updated.score >= AUTO_LOCK_MIN_SCORE or idx < top_bear_limit:
+            # 4a. Scored CEX Flow Confirmation (EVM + Solana SPL) + DefiLlama 30d Token Unlock Cliff check
+            score_adj = Decimal("0.0")
+            cex_pts = Decimal("0.0")
+            unlock_pts = Decimal("0.0")
+            rids = list(updated.receipt_ids)
+            traps_list = list(updated.traps_detected)
+            engines_list = list(updated.engines_fired)
+            cex_note = updated.cex_flow_shadow_note
+            unlock_warn = updated.unlock_warning
+            unlock_days = updated.unlock_days_away
+            unlock_pct = updated.unlock_pct_supply
+            entry_obj = reg.get(updated.protocol_slug) if updated.protocol_slug else None
+
+            async def _run_cex(ent: Any = entry_obj, cur: OpportunitySetup = updated) -> Any:
+                if cex_eval_fn is None or ent is None:
+                    return None
+                return await cex_eval_fn(
+                    entry=ent,
+                    direction=cur.direction,
+                    reference_price_usd=cur.reference_price_usd,
+                    vault_dir=vault_dir,
+                )
+
+            async def _run_unlock(ent: Any = entry_obj, cur: OpportunitySetup = updated) -> Any:
+                return await fetch_unlock_cliff_for_asset(
+                    asset_symbol=cur.asset_symbol,
+                    entry=ent,
+                    reference_price_usd=cur.reference_price_usd,
+                    now=now,
+                )
+
+            cex_out, unlock_out = await asyncio.gather(_run_cex(), _run_unlock(), return_exceptions=True)
+
+            if cex_out is not None and not isinstance(cex_out, BaseException):
+                if cex_out.receipt is not None:
+                    store.upsert_receipt(cex_out.receipt)
+                    receipt_store[cex_out.receipt.receipt_id] = cex_out.receipt
+                    if cex_out.receipt.receipt_id not in rids:
+                        rids.append(cex_out.receipt.receipt_id)
+                if cex_out.note:
+                    cex_note = cex_out.note
+                if cex_out.score_delta != Decimal("0.0"):
+                    cex_pts = cex_out.score_delta
+                    score_adj += cex_pts
+                if cex_out.confirmed_engine and SignalEngine.CEX_FLOWS not in engines_list:
+                    engines_list.append(SignalEngine.CEX_FLOWS)
+
+            if isinstance(unlock_out, tuple) and unlock_out[0] is not None and unlock_out[1] is not None:
+                u_sum, u_rcpt = unlock_out
+                store.upsert_receipt(u_rcpt)
+                receipt_store[u_rcpt.receipt_id] = u_rcpt
+                if u_rcpt.receipt_id not in rids:
+                    rids.append(u_rcpt.receipt_id)
+                u_delta, u_trap = compute_unlock_score_adjustment(summary=u_sum, direction=updated.direction)
+                if u_delta != Decimal("0.0"):
+                    unlock_pts = u_delta
+                    score_adj += unlock_pts
+                if u_trap and u_trap not in traps_list:
+                    traps_list.append(u_trap)
+                if u_sum.warning_text:
+                    unlock_warn = f"{u_sum.warning_text} [{u_rcpt.receipt_id}]"
+                    unlock_days = u_sum.days_until_next
+                    unlock_pct = u_sum.unlock_pct_supply_30d
+
+            if (
+                score_adj != Decimal("0.0")
+                or cex_note != updated.cex_flow_shadow_note
+                or unlock_warn != updated.unlock_warning
+                or rids != updated.receipt_ids
+            ):
+                new_score = max(Decimal("0"), min(Decimal("100"), updated.score + score_adj)).quantize(
+                    Decimal("0.1"), rounding=ROUND_HALF_EVEN
+                )
+                new_primary = SignalEngine.MULTI_ENGINE if len(engines_list) >= 2 else updated.primary_engine
+                new_sub = updated.sub_scores.model_copy(
+                    update={
+                        "cex_flow_confirm_pts": cex_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+                        "unlock_penalty_pts": unlock_pts.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN),
+                    }
+                )
+                updated = updated.model_copy(
+                    update={
+                        "score": new_score,
+                        "sub_scores": new_sub,
+                        "primary_engine": new_primary,
+                        "engines_fired": engines_list,
+                        "traps_detected": traps_list,
+                        "cex_flow_shadow_note": cex_note,
+                        "unlock_warning": unlock_warn,
+                        "unlock_days_away": unlock_days,
+                        "unlock_pct_supply": unlock_pct,
+                        "receipt_ids": rids,
+                    }
+                )
+
+            # 4b. 1-Pass Blind Bear Gate-D2 Check (sees updated CEX flows & unlock cliffs)
             if idx < top_bear_limit:
                 bear_txt, bear_ok = await run_blind_bear_check(
                     updated,
@@ -416,24 +513,6 @@ async def run_opportunity_scan(
                 updated = updated.model_copy(
                     update={"bear_risk": bear_txt, "bear_gate_d2_passed": bear_ok}
                 )
-            if cex_confirm_fn is not None and idx < 5 and updated.protocol_slug and updated.protocol_slug in reg:
-                try:
-                    shadow_note, shadow_rcpt = await cex_confirm_fn(
-                        entry=reg[updated.protocol_slug],
-                        vault_dir=vault_dir,
-                    )
-                    if shadow_rcpt is not None:
-                        store.upsert_receipt(shadow_rcpt)
-                        receipt_store[shadow_rcpt.receipt_id] = shadow_rcpt
-                    if shadow_note:
-                        rids = list(updated.receipt_ids)
-                        if shadow_rcpt is not None and shadow_rcpt.receipt_id not in rids:
-                            rids.append(shadow_rcpt.receipt_id)
-                        updated = updated.model_copy(
-                            update={"cex_flow_shadow_note": shadow_note, "receipt_ids": rids}
-                        )
-                except Exception:
-                    pass
 
         # Auto-lock EVERY Score >= 70 setup into SHA-256 HashChainLedger (forward-only deduplicated 24h)
         if updated.score >= AUTO_LOCK_MIN_SCORE:
@@ -492,6 +571,10 @@ async def run_opportunity_scan(
             else:
                 alerts_sent_count += 1
 
+    final_setups.sort(
+        key=lambda x: (x.score, len(x.engines_fired), x.day_volume_usd or Decimal("0")),
+        reverse=True,
+    )
     store.set_state("last_opportunity_scan_utc", now.isoformat())
     top_setups = [s for s in final_setups if s.score >= AUTO_LOCK_MIN_SCORE][:5]
     if not top_setups:
