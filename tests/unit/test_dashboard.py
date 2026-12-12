@@ -302,3 +302,70 @@ def test_dashboard_autostart_watchdog_on_boot(tmp_path: Path, monkeypatch) -> No
         assert st["running"] is True
         assert st["scope"] == "portfolio"
         assert st["interval_sec"] == 600
+
+
+def test_dashboard_cookie_session_auth_flow_and_healthz(tmp_path: Path, monkeypatch) -> None:
+    """VPS Auth: CRUX_AUTH_ENABLED=1 serves /login HTML, issues HttpOnly session cookies, and keeps /healthz open."""
+    from crux.dashboard.auth import hash_password_scrypt
+
+    pw_hash = hash_password_scrypt("StrongTestPass!2026")
+    monkeypatch.setenv("CRUX_AUTH_ENABLED", "1")
+    monkeypatch.setenv("CRUX_LOGIN_USER", "ali")
+    monkeypatch.setenv("CRUX_LOGIN_PASSWORD_HASH", pw_hash)
+    monkeypatch.setenv("CRUX_SESSION_SECRET", "a" * 64)
+    monkeypatch.setenv("CRUX_ADMIN_TOKEN", "b" * 64)
+
+    app = create_dashboard_app(
+        vault_dir=Path("crux-vault"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        db_path=tmp_path / "crux.db",
+        shadow_db_path=tmp_path / "shadow.db",
+    )
+    client = TestClient(app)
+
+    # 1. /healthz and /login remain accessible without session
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/login").status_code == 200
+    assert "CRUX INTELLIGENCE" in client.get("/login").text
+
+    # 2. Unauthenticated browser redirects to /login; API returns 401
+    r_redir = client.get("/", follow_redirects=False)
+    assert r_redir.status_code == 303 and r_redir.headers["location"] == "/login"
+    assert client.get("/api/opportunities").status_code == 401
+
+    # 3. Bearer admin token works programmatically
+    assert client.get("/api/opportunities", headers={"Authorization": f"Bearer {'b' * 64}"}).status_code == 200
+
+    # 4. Wrong password rejected with 401
+    assert client.post("/api/auth/login", json={"username": "ali", "password": "wrong"}).status_code == 401
+
+    # 5. Valid credentials set HttpOnly cookie and grant full access
+    r_ok = client.post("/api/auth/login", json={"username": "ali", "password": "StrongTestPass!2026"})
+    assert r_ok.status_code == 200
+    assert "crux_session" in r_ok.cookies
+    assert client.get("/").status_code == 200
+    assert client.get("/api/opportunities").status_code == 200
+
+    # 6. Logout clears session cookie cleanly (also works when CRUX_PUBLIC_READONLY=1 is set)
+    monkeypatch.setenv("CRUX_PUBLIC_READONLY", "1")
+    assert client.post("/api/auth/logout").status_code == 200
+    assert client.get("/api/opportunities").status_code == 401
+    assert client.post("/api/auth/login", json={"username": "ali", "password": "StrongTestPass!2026"}).status_code == 200
+    assert client.post("/api/actions/scan").status_code == 403
+    assert client.post("/api/auth/logout").status_code == 200
+    monkeypatch.delenv("CRUX_PUBLIC_READONLY", raising=False)
+
+    # 7. Rotating spoofed X-Forwarded-For headers cannot bypass account-level throttling
+    for i in range(10):
+        r_bad = client.post(
+            "/api/auth/login",
+            json={"username": "ali", "password": "wrong"},
+            headers={"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.{i}"},
+        )
+        assert r_bad.status_code == 401
+    r_throttled = client.post(
+        "/api/auth/login",
+        json={"username": "ali", "password": "StrongTestPass!2026"},
+        headers={"X-Forwarded-For": "198.51.100.99"},
+    )
+    assert r_throttled.status_code == 429

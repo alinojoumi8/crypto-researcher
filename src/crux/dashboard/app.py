@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..agents.crux_court import run_crux_court
@@ -67,6 +67,16 @@ from .analytics import (
     latest_metric,
     load_protocol_discrepancies,
     load_protocol_receipts,
+)
+from .auth import (
+    LOGIN_PAGE_HTML,
+    SESSION_COOKIE_NAME,
+    SESSION_TTL_SEC,
+    LoginRateLimiter,
+    create_session_token,
+    is_auth_enabled,
+    verify_credentials,
+    verify_session_token,
 )
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -134,6 +144,13 @@ class JournalCloseRequest(BaseModel):
 
     exit_price_usd: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=500)
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(..., min_length=1, max_length=80)
+    password: str = Field(..., min_length=1, max_length=256)
 
 
 class WatchdogLoopController:
@@ -399,6 +416,61 @@ def create_dashboard_app(
         await watchdog_ctrl.stop()
 
     app = FastAPI(title="Crux v2 Intelligence Console", version="0.2.0", lifespan=lifespan)
+    login_limiter = LoginRateLimiter()
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/login", response_class=HTMLResponse)
+    async def login_page(request: Request) -> Any:
+        if not is_auth_enabled():
+            return RedirectResponse(url="/", status_code=303)
+        if verify_session_token(request.cookies.get(SESSION_COOKIE_NAME)):
+            return RedirectResponse(url="/", status_code=303)
+        return HTMLResponse(LOGIN_PAGE_HTML)
+
+    @app.post("/api/auth/login")
+    async def api_auth_login(req: LoginRequest, request: Request) -> JSONResponse:
+        if not is_auth_enabled():
+            return JSONResponse({"status": "ok", "auth_enabled": False})
+        # Use rightmost X-Forwarded-For (set by trusted Caddy reverse proxy) + account-level bucket
+        xff_parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+        client_ip = xff_parts[-1] if xff_parts else (request.client.host if request.client else "unknown")
+        account_key = f"acct:{req.username.strip().lower()}"
+        if login_limiter.is_blocked(client_ip) or login_limiter.is_blocked(account_key):
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many failed sign-in attempts. Please wait 15 minutes and try again."},
+            )
+        if not verify_credentials(req.username, req.password):
+            login_limiter.record_failure(client_ip)
+            login_limiter.record_failure(account_key)
+            return JSONResponse(status_code=401, content={"detail": "Invalid username or password."})
+        login_limiter.record_success(client_ip)
+        login_limiter.record_success(account_key)
+        token = create_session_token(req.username.strip())
+        is_https = (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "").strip().lower() == "https"
+        )
+        resp = JSONResponse({"status": "ok", "username": req.username.strip()})
+        resp.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            max_age=SESSION_TTL_SEC,
+            httponly=True,
+            secure=is_https,
+            samesite="lax",
+            path="/",
+        )
+        return resp
+
+    @app.post("/api/auth/logout")
+    async def api_auth_logout() -> JSONResponse:
+        resp = JSONResponse({"status": "ok"})
+        resp.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+        return resp
 
     def _collect_resolved_forecasts() -> list[ResolvedForecast]:
         ledger = HashChainLedger(ledger_path)
@@ -1121,7 +1193,10 @@ def create_dashboard_app(
     @app.middleware("http")
     async def public_readonly_guard(request: Request, call_next: Any) -> Any:
         is_readonly = os.getenv("CRUX_PUBLIC_READONLY", "").strip() == "1"
-        is_private_journal = request.url.path == "/api/journal" or request.url.path.startswith("/api/journal/")
+        path = request.url.path
+        if path in {"/api/auth/login", "/api/auth/logout"}:
+            return await call_next(request)
+        is_private_journal = path == "/api/journal" or path.startswith("/api/journal/")
         is_mutating = request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
         if is_readonly and (is_mutating or is_private_journal):
             admin_token = os.getenv("CRUX_ADMIN_TOKEN", "").strip()
@@ -1137,6 +1212,31 @@ def create_dashboard_app(
                     },
                 )
         return await call_next(request)
+
+    # --- Session Cookie Auth Guard (Registered after readonly so it executes outermost first) ---
+    @app.middleware("http")
+    async def session_auth_guard(request: Request, call_next: Any) -> Any:
+        if not is_auth_enabled():
+            return await call_next(request)
+        path = request.url.path
+        if path in {"/healthz", "/login", "/api/auth/login", "/api/auth/logout", "/favicon.ico"}:
+            return await call_next(request)
+
+        # Allow valid HttpOnly signed session cookie
+        if verify_session_token(request.cookies.get(SESSION_COOKIE_NAME)):
+            return await call_next(request)
+
+        # Allow valid Bearer CRUX_ADMIN_TOKEN for programmatic scripts/monitors
+        admin_token = os.getenv("CRUX_ADMIN_TOKEN", "").strip()
+        if admin_token:
+            auth_header = request.headers.get("authorization", "").strip()
+            expected = f"Bearer {admin_token}"
+            if hmac.compare_digest(auth_header.encode("utf-8"), expected.encode("utf-8")):
+                return await call_next(request)
+
+        if path.startswith("/api/"):
+            return JSONResponse(status_code=401, content={"detail": "Authentication required."})
+        return RedirectResponse(url="/login", status_code=303)
 
     # --- Opportunities Engine & Alpha Attribution Endpoints (Slices 3 & 4) ---
     @app.get("/api/opportunities")

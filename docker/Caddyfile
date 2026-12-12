@@ -9,10 +9,6 @@
 		-Server
 	}
 
-	basic_auth {
-		{$CRUX_BASIC_AUTH_USER} {$CRUX_BASIC_AUTH_HASH}
-	}
-
 	reverse_proxy crux-dashboard:8080 {
 		flush_interval -1
 	}
