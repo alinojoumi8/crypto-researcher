@@ -81,7 +81,7 @@ services:
     ports:
       - "${CRUX_BIND_ADDR:-127.0.0.1}:${CRUX_PORT:-8080}:8080"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/opportunities', timeout=4)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
       interval: 15s
       timeout: 5s
       retries: 10
