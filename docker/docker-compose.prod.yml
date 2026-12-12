@@ -68,8 +68,12 @@ services:
       - CRUX_PUBLIC_READONLY=${CRUX_PUBLIC_READONLY:-1}
       - CRUX_ADMIN_TOKEN=${CRUX_ADMIN_TOKEN:-}
       - CRUX_BUDGET_DB_PATH=/runtime/crux.db
+      - CRUX_AUTOSTART_WATCHDOG=${CRUX_AUTOSTART_WATCHDOG:-1}
+      - CRUX_WATCHDOG_SCOPE=${CRUX_WATCHDOG_SCOPE:-portfolio}
+      - CRUX_WATCHDOG_INTERVAL_SEC=${CRUX_WATCHDOG_INTERVAL_SEC:-300}
+      - CRUX_WATCHDOG_NOTIFY=${CRUX_WATCHDOG_NOTIFY:-1}
     volumes:
-      - ../crux-vault:/vault:ro
+      - ../crux-vault:/vault:${CRUX_VAULT_MOUNT_MODE:-rw}
       - crux_runtime:/runtime
     networks:
       - crux_egress
@@ -88,6 +92,28 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    depends_on:
+      crux-dashboard:
+        condition: service_healthy
+    env_file:
+      - ../.env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - crux_egress
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
 networks:
   crux_egress:
     driver: bridge
@@ -97,3 +123,5 @@ networks:
 
 volumes:
   crux_runtime:
+  caddy_data:
+  caddy_config:

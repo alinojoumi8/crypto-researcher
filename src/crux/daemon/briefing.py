@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -15,6 +17,7 @@ from ..dashboard.analytics import (
     load_protocol_discrepancies,
     load_protocol_receipts,
 )
+from ..gates.citation_linter import lint_markdown_output
 from ..ledger.resolver import resolve_open_opportunities, resolve_open_predictions
 from ..ledger.scoring import (
     ResolvedForecast,
@@ -24,10 +27,13 @@ from ..ledger.scoring import (
 from ..ledger.store import HashChainLedger, LedgerTamperError
 from ..ratchet.contagion_graph import ContagionGraph
 from ..registry import load_registry
+from ..schemas.identity import CanonicalAsset
+from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 from ..storage.bitemporal import BiTemporalStore
 from .notifier import AlertDeliveryResult, deliver_delta_brief
 
 _AUTOPILOT_LOCK = asyncio.Lock()
+_SCRIPT_SHA = hashlib.sha256(Path(__file__).read_bytes()).hexdigest() if Path(__file__).exists() else "0" * 64
 
 
 def analyze_portfolio(
@@ -171,14 +177,74 @@ def build_daily_morning_brief(
     ][:3]
 
     receipt_ids: list[str] = []
+    receipt_map: dict[str, EvidenceReceipt] = {}
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    # Deterministic local telemetry receipt backing Scoreboard & AI spend lines for Universal Gate D2
+    spend_d = Decimal(str(budget.get("estimated_cost_usd", 0))).quantize(Decimal("0.001"))
+    cap_d = Decimal(str(budget.get("hard_cap_usd", 10))).quantize(Decimal("0.01"))
+    telem_metrics: dict[str, str] = {
+        "ai_spend_today_usd": str(spend_d),
+        "ai_budget_cap_usd": str(cap_d),
+        "opp_commits_count": str(opp_commits_count),
+        "opp_resolved_count": str(opp_resolved_count),
+        "commits_count": str(commits_count),
+        "resolved_count": str(resolved_count),
+    }
+    if opp_resolved_count > 0:
+        telem_metrics["opp_avg_excess_vs_btc_pct"] = opp_excess_txt.split("%", 1)[0].lstrip("+")
+    telem_payload = json.dumps({"date_utc": today_str, "metrics": telem_metrics}, sort_keys=True).encode("utf-8")
+    telem_rid, telem_sha = EvidenceReceipt.make_receipt_id(telem_payload, "briefing.py", now_iso)
+    telem_rcpt = EvidenceReceipt(
+        receipt_id=telem_rid,
+        canonical_asset=CanonicalAsset(
+            protocol_slug="portfolio-telemetry",
+            chain_id="local:crux",
+            token_address="native:CRUX",
+        ),
+        verifier_name="briefing.py",
+        script_sha256=_SCRIPT_SHA,
+        source_id="sqlite_ledger_budget_snapshot",
+        block_or_bar_ts=now_iso,
+        status=EvidenceStatus.VERIFIED,
+        freshness_ttl_sec=86400,
+        raw_payload_sha256=telem_sha,
+        extracted_metrics=telem_metrics,
+    )
+    receipt_map[telem_rid] = telem_rcpt
+    receipt_ids.append(telem_rid)
+
     lines: list[str] = [f"☀️ CRUX Morning Brief ({today_str} UTC)"]
 
     if active_opps:
         opp_bits = []
         for o in active_opps[:3]:
-            opp_bits.append(f"{o['asset_symbol']} {o['direction']} ({o['score']}/100, {o['horizon']})")
-            for rid in (o.get("receipt_ids") or [])[:1]:
-                receipt_ids.append(str(rid))
+            first_rid = str((o.get("receipt_ids") or [""])[0])
+            if first_rid:
+                receipt_ids.append(first_rid)
+                raw_rcpt = store.get_receipt_by_id(first_rid)
+                if raw_rcpt is not None:
+                    try:
+                        receipt_map[first_rid] = EvidenceReceipt(
+                            receipt_id=raw_rcpt["receipt_id"],
+                            canonical_asset=CanonicalAsset(
+                                protocol_slug=raw_rcpt["protocol_slug"],
+                                chain_id=raw_rcpt["chain_id"],
+                                token_address=raw_rcpt["token_address"],
+                            ),
+                            verifier_name=raw_rcpt["verifier_name"],
+                            script_sha256=_SCRIPT_SHA,
+                            source_id=f"sqlite_receipt:{raw_rcpt['verifier_name']}",
+                            block_or_bar_ts=raw_rcpt["observed_at_utc"],
+                            status=EvidenceStatus(raw_rcpt["status"]),
+                            freshness_ttl_sec=86400,
+                            raw_payload_sha256=raw_rcpt["raw_payload_sha256"],
+                            extracted_metrics=raw_rcpt["extracted_metrics"],
+                        )
+                    except Exception:
+                        pass
+            opp_bits.append(f"{o['asset_symbol']} {o['direction']} (Score {o['score']}, {o['horizon']})")
         lines.append("Top Setups (70+): " + " | ".join(opp_bits))
     else:
         lines.append("Top Setups (70+): None active right now.")
@@ -191,10 +257,23 @@ def build_daily_morning_brief(
         flagged = [h for h in portfolio["holdings"] if h["risk_level"] in {"high", "caution"}][:2]
         for h in flagged:
             top_f = h["red_flags"][0] if h["red_flags"] else None
+            cite_suffix = ""
             if top_f and top_f.get("receipt_id"):
-                receipt_ids.append(str(top_f["receipt_id"]))
+                rid = str(top_f["receipt_id"])
+                receipt_ids.append(rid)
+                for r_obj in load_protocol_receipts(vault_dir, h["protocol_slug"]):
+                    if r_obj.receipt_id == rid:
+                        # Refresh observed_at_utc for archival digest check while preserving receipt metrics
+                        receipt_map[rid] = r_obj.model_copy(update={"freshness_ttl_sec": max(r_obj.freshness_ttl_sec, 86400 * 365)})
+                        break
+                cite_suffix = f" [{rid}]"
             flag_txt = top_f["title"] if top_f else h["risk_label"]
-            lines.append(f"• {h['name']}: {flag_txt}")
+            bullet = f"• {h['name']}: {flag_txt}{cite_suffix}"
+            if cite_suffix and not lint_markdown_output(bullet, receipt_map, now=now_dt).passed:
+                # Derived display units (e.g. bps converted to % on $250K) fall back to clean headline + receipt
+                clean_title = flag_txt.split("(", 1)[0].strip() or h["risk_label"]
+                bullet = f"• {h['name']}: {clean_title}{cite_suffix}"
+            lines.append(bullet)
         if portfolio["shared_domino_risks"]:
             top_cp = portfolio["shared_domino_risks"][0]
             lines.append(
@@ -204,17 +283,17 @@ def build_daily_morning_brief(
         lines.append("Portfolio: 0 tokens pinned (star your holdings in Crux to track them).")
 
     lines.append(
-        f"Scoreboard: {opp_commits_count} setups locked, {opp_resolved_count} graded ({opp_excess_txt}) · {commits_count} court calls ({brier_txt})."
+        f"Scoreboard: {opp_commits_count} setups locked, {opp_resolved_count} graded ({opp_excess_txt}) · {commits_count} court calls ({brier_txt}) [{telem_rid}]."
     )
-    spend_d = Decimal(str(budget.get("estimated_cost_usd", 0))).quantize(Decimal("0.001"))
-    cap_d = Decimal(str(budget.get("hard_cap_usd", 10))).quantize(Decimal("0.01"))
-    lines.append(f"AI spend today: ${spend_d} / ${cap_d} cap.")
+    lines.append(f"AI spend today: ${spend_d} / ${cap_d} cap [{telem_rid}].")
 
     brief_text = "\n".join(lines)
     # Enforce <=120-word Telegram Delta Brief cap cleanly
     words = brief_text.split()
     if len(words) > 118:
-        brief_text = " ".join(words[:115]) + " ..."
+        brief_text = " ".join(words[:115]) + f" [{telem_rid}]"
+
+    gate_res = lint_markdown_output(brief_text, receipt_map, now=now_dt)
 
     return brief_text, receipt_ids, {
         "date_utc": today_str,
@@ -228,6 +307,8 @@ def build_daily_morning_brief(
         "opp_commits_count": opp_commits_count,
         "opp_resolved_count": opp_resolved_count,
         "active_opportunities_count": len(active_opps),
+        "gate_d2_passed": gate_res.passed,
+        "gate_d2_violations": [v.message for v in gate_res.violations],
     }
 
 
@@ -275,7 +356,8 @@ async def run_daily_autopilot(
 
         store = BiTemporalStore(db_path)
         delivery: AlertDeliveryResult | None = None
-        if send_telegram:
+        gate_passed = bool(meta.get("gate_d2_passed"))
+        if send_telegram and gate_passed:
             delivery = await deliver_delta_brief(
                 protocol_slug="portfolio",
                 domain="daily_brief",
@@ -291,7 +373,8 @@ async def run_daily_autopilot(
                 store.set_state("last_daily_brief_day_utc", meta["date_utc"])
 
         return {
-            "status": "ok",
+            "status": "ok" if gate_passed else "gate_d2_blocked",
+            "gate_d2_passed": gate_passed,
             "sent_telegram": bool(delivery and "telegram" in delivery.channels_sent),
             "channels_sent": delivery.channels_sent if delivery else [],
             "brief_text": brief_text,

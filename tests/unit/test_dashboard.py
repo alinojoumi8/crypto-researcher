@@ -195,6 +195,7 @@ def test_dashboard_portfolio_radar_compare_and_morning_brief(tmp_path: Path) -> 
     assert r_br.status_code == 200
     br = r_br.json()
     assert br["sent_telegram"] is False
+    assert br["gate_d2_passed"] is True
     assert br["word_count"] <= 120
     assert "CRUX Morning Brief" in br["brief_text"]
     assert "Portfolio (3 pinned)" in br["brief_text"]
@@ -272,3 +273,32 @@ def test_dashboard_public_readonly_middleware_blocks_mutations_with_403(
         headers={"Authorization": "Bearer super-secret-admin-token"},
     )
     assert r_allowed.status_code == 200
+
+
+def test_dashboard_autostart_watchdog_on_boot(tmp_path: Path, monkeypatch) -> None:
+    """VPS Reboot Resilience: CRUX_AUTOSTART_WATCHDOG=1 starts 24/7 Watchdog automatically inside lifespan."""
+    import asyncio
+
+    async def _idle_loop(self) -> None:
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            return
+
+    monkeypatch.setattr("crux.dashboard.app.WatchdogLoopController._loop", _idle_loop)
+    monkeypatch.setenv("CRUX_AUTOSTART_WATCHDOG", "1")
+    monkeypatch.setenv("CRUX_WATCHDOG_SCOPE", "portfolio")
+    monkeypatch.setenv("CRUX_WATCHDOG_INTERVAL_SEC", "600")
+    monkeypatch.setenv("CRUX_WATCHDOG_NOTIFY", "0")
+
+    app = create_dashboard_app(
+        vault_dir=Path("crux-vault"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        db_path=tmp_path / "crux.db",
+        shadow_db_path=tmp_path / "shadow.db",
+    )
+    with TestClient(app) as client:
+        st = client.get("/api/watchdog/status").json()
+        assert st["running"] is True
+        assert st["scope"] == "portfolio"
+        assert st["interval_sec"] == 600

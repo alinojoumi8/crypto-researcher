@@ -1,0 +1,19 @@
+{$CRUX_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	basic_auth {
+		{$CRUX_BASIC_AUTH_USER} {$CRUX_BASIC_AUTH_HASH}
+	}
+
+	reverse_proxy crux-dashboard:8080 {
+		flush_interval -1
+	}
+}

@@ -386,6 +386,15 @@ def create_dashboard_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        if os.getenv("CRUX_AUTOSTART_WATCHDOG", "").strip() == "1":
+            raw_scope = os.getenv("CRUX_WATCHDOG_SCOPE", "portfolio").strip().lower()
+            scope = raw_scope if raw_scope in {"portfolio", "selected", "all"} else "portfolio"
+            try:
+                interval_sec = max(30, min(86400, int(os.getenv("CRUX_WATCHDOG_INTERVAL_SEC", "300").strip())))
+            except ValueError:
+                interval_sec = 300
+            notify = os.getenv("CRUX_WATCHDOG_NOTIFY", "1").strip() != "0"
+            await watchdog_ctrl.start(interval_sec=interval_sec, scope=scope, notify=notify)
         yield
         await watchdog_ctrl.stop()
 
