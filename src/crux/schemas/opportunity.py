@@ -65,6 +65,7 @@ class OpportunitySubScores(BaseModel):
     confluence_pts: Decimal = Decimal("0")
     trap_penalty_pts: Decimal = Decimal("0")
     cex_flow_confirm_pts: Decimal = Decimal("0")
+    unlock_penalty_pts: Decimal = Decimal("0")
 
 
 class OpportunitySignal(BaseModel):
@@ -122,6 +123,9 @@ class OpportunitySetup(BaseModel):
     bear_risk: str | None = None
     bear_gate_d2_passed: bool = False
     cex_flow_shadow_note: str | None = None
+    unlock_warning: str | None = None
+    unlock_days_away: int | None = None
+    unlock_pct_supply: Decimal | None = None
     receipt_ids: list[str] = Field(..., min_length=1)
     metrics: dict[str, str] = Field(default_factory=dict)
     venue_links: dict[str, str] = Field(default_factory=dict)

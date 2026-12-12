@@ -10,7 +10,7 @@ import re
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import Any, Literal
 
@@ -33,7 +33,13 @@ from ..ledger.scoring import (
 )
 from ..ledger.store import HashChainLedger, LedgerTamperError
 from ..llm import load_local_env
+from ..opportunities.charts import (
+    compute_chart_directional_move_decimal,
+    fetch_asset_mini_chart,
+    fetch_live_hl_mark_prices,
+)
 from ..opportunities.scorer import run_opportunity_scan
+from ..opportunities.universe import RegistryBridge, to_decimal
 from ..ratchet.baselines import (
     fetch_deribit_implied_prob,
     fetch_kalshi_baseline,
@@ -50,7 +56,7 @@ from ..schemas.receipts import EvidenceReceipt, EvidenceStatus
 from ..security.mcp_pin import inspect_mcp_lock_status
 from ..security.prior_masker import mask_user_query
 from ..security.quarantine import QuarantinedNarrative
-from ..storage.bitemporal import BiTemporalStore
+from ..storage.bitemporal import BiTemporalStore, compute_trade_pnl_decimal
 from .analytics import (
     build_comparison_matrix,
     build_investor_summary,
@@ -107,6 +113,27 @@ class PortfolioItemRequest(BaseModel):
 
     status: Literal["holding", "watching"] = "holding"
     notes: str = Field(default="", max_length=300)
+
+
+class JournalOpenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    setup_id: str | None = Field(default=None, max_length=64)
+    asset_symbol: str | None = Field(default=None, min_length=1, max_length=32)
+    protocol_slug: str | None = Field(default=None, max_length=64)
+    display_name: str | None = Field(default=None, max_length=120)
+    direction: Literal["LONG", "SHORT", "LONG SETUP", "SHORT / FADE"] | None = None
+    entry_price_usd: str | None = Field(default=None, max_length=40)
+    invalidation_price_usd: str | None = Field(default=None, max_length=40)
+    size_usd: str | None = Field(default=None, max_length=40)
+    notes: str = Field(default="", max_length=500)
+
+
+class JournalCloseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    exit_price_usd: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=500)
 
 
 class WatchdogLoopController:
@@ -1084,11 +1111,10 @@ def create_dashboard_app(
     # --- Public Read-Only Middleware (`CRUX_PUBLIC_READONLY=1`, Slice 5) ---
     @app.middleware("http")
     async def public_readonly_guard(request: Request, call_next: Any) -> Any:
-        if os.getenv("CRUX_PUBLIC_READONLY", "").strip() == "1" and request.method.upper() not in {
-            "GET",
-            "HEAD",
-            "OPTIONS",
-        }:
+        is_readonly = os.getenv("CRUX_PUBLIC_READONLY", "").strip() == "1"
+        is_private_journal = request.url.path == "/api/journal" or request.url.path.startswith("/api/journal/")
+        is_mutating = request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
+        if is_readonly and (is_mutating or is_private_journal):
             admin_token = os.getenv("CRUX_ADMIN_TOKEN", "").strip()
             auth_header = request.headers.get("authorization", "").strip()
             expected = f"Bearer {admin_token}"
@@ -1098,7 +1124,7 @@ def create_dashboard_app(
                 return JSONResponse(
                     status_code=403,
                     content={
-                        "detail": "Dashboard is running in CRUX_PUBLIC_READONLY=1 mode. Mutating endpoints require Authorization: Bearer <CRUX_ADMIN_TOKEN>."
+                        "detail": "Dashboard is running in CRUX_PUBLIC_READONLY=1 mode. Mutating endpoints and private Trade Journal require Authorization: Bearer <CRUX_ADMIN_TOKEN>."
                     },
                 )
         return await call_next(request)
@@ -1183,6 +1209,246 @@ def create_dashboard_app(
             "engines": [json.loads(r.model_dump_json()) for r in rows],
             "recent_resolutions": list(reversed(resolutions[-20:])),
         }
+
+    _MAX_JOURNAL_USD = Decimal("1000000000000")
+
+    def _parse_optional_positive_decimal(raw: str | None, *, field_name: str) -> Decimal | None:
+        if raw is None or not str(raw).strip():
+            return None
+        val = to_decimal(raw, default=Decimal("-1"))
+        if not val.is_finite() or val <= Decimal("0") or val > _MAX_JOURNAL_USD:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{field_name} must be a finite positive number <= {_MAX_JOURNAL_USD}",
+            )
+        return val
+
+    @app.get("/api/charts/{symbol}")
+    async def api_asset_chart(
+        symbol: str,
+        hours: int = Query(72, ge=12, le=168),
+        interval: Literal["15m", "1h", "4h"] = Query("1h"),
+        ref_price: str | None = Query(None),
+        direction: str | None = Query(None),
+    ) -> dict[str, Any]:
+        sym = symbol.strip().upper()
+        if not re.fullmatch(r"[A-Z0-9._-]{1,24}", sym):
+            raise HTTPException(status_code=400, detail="Invalid symbol format")
+        defillama_coin_key: str | None = None
+        try:
+            reg = load_registry(vault_dir)
+            bridge = RegistryBridge.from_registry(reg)
+            ent, _ = bridge.match_hl_coin(sym)
+            if ent is not None:
+                if ent.chain_id == "eip155:1" and ent.token_address.startswith("0x"):
+                    defillama_coin_key = f"ethereum:{ent.token_address}"
+                elif ent.chain_id == "eip155:42161" and ent.token_address.startswith("0x"):
+                    defillama_coin_key = f"arbitrum:{ent.token_address}"
+                elif ent.chain_id == "eip155:8453" and ent.token_address.startswith("0x"):
+                    defillama_coin_key = f"base:{ent.token_address}"
+                elif ent.chain_id == "solana:mainnet-beta" and not ent.token_address.startswith("native:"):
+                    defillama_coin_key = f"solana:{ent.token_address}"
+                elif ent.defillama_slug:
+                    defillama_coin_key = f"coingecko:{ent.defillama_slug}"
+        except Exception:
+            defillama_coin_key = None
+
+        chart = dict(
+            await fetch_asset_mini_chart(
+                symbol=sym,
+                hours=hours,
+                interval=interval,
+                defillama_coin_key=defillama_coin_key,
+            )
+        )
+        ref_dec = to_decimal(ref_price, default=Decimal("0")) if ref_price else Decimal("0")
+        latest_dec = to_decimal(chart.get("latest_price"), default=Decimal("0"))
+        chart["change_since_ref_pct"] = (
+            compute_chart_directional_move_decimal(
+                latest_price_usd=latest_dec,
+                reference_price_usd=ref_dec,
+                direction=direction,
+            )
+            if ref_dec > Decimal("0") and latest_dec > Decimal("0")
+            else None
+        )
+        return chart
+
+    @app.get("/api/journal")
+    async def api_list_journal(
+        status: Literal["ALL", "OPEN", "CLOSED"] = Query("ALL"),
+        live_prices: bool = Query(True),
+    ) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        all_trades = store.list_journal_trades(status=None, limit=0)
+        mark_map: dict[str, Decimal] = {}
+        has_open = any(t["status"] == "OPEN" for t in all_trades)
+        if live_prices and has_open:
+            mark_map = await fetch_live_hl_mark_prices(use_cache=True)
+
+        enriched_all: list[dict[str, Any]] = []
+        open_count = 0
+        closed_count = 0
+        wins = 0
+        realized_pcts: list[Decimal] = []
+        total_realized_usd = Decimal("0.00")
+        total_unrealized_usd = Decimal("0.00")
+        has_realized_usd = False
+        has_unrealized_usd = False
+        taken_setup_ids: list[str] = []
+
+        for tr in all_trades:
+            item = dict(tr)
+            if item.get("setup_id"):
+                taken_setup_ids.append(str(item["setup_id"]))
+            if item["status"] == "OPEN":
+                open_count += 1
+                sym = str(item["asset_symbol"]).upper()
+                live_px = mark_map.get(sym)
+                if live_px is not None:
+                    entry_px = to_decimal(item["entry_price_usd"])
+                    sz = to_decimal(item.get("size_usd"))
+                    u_pct, u_usd = compute_trade_pnl_decimal(
+                        direction=str(item["direction"]),
+                        entry_price_usd=entry_px,
+                        exit_or_mark_price_usd=live_px,
+                        size_usd=sz if sz > Decimal("0") else None,
+                    )
+                    item["live_price_usd"] = str(live_px)
+                    item["unrealized_pnl_pct"] = str(u_pct)
+                    item["unrealized_pnl_usd"] = str(u_usd) if u_usd is not None else None
+                    if u_usd is not None:
+                        total_unrealized_usd += u_usd
+                        has_unrealized_usd = True
+                else:
+                    item["live_price_usd"] = None
+                    item["unrealized_pnl_pct"] = None
+                    item["unrealized_pnl_usd"] = None
+            else:
+                closed_count += 1
+                rp = to_decimal(item.get("realized_pnl_pct"), Decimal("0"))
+                realized_pcts.append(rp)
+                if rp > Decimal("0"):
+                    wins += 1
+                if item.get("realized_pnl_usd") is not None:
+                    total_realized_usd += to_decimal(item.get("realized_pnl_usd"))
+                    has_realized_usd = True
+            enriched_all.append(item)
+
+        win_rate = (
+            ((Decimal(wins) / Decimal(closed_count)) * Decimal("100")).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN)
+            if closed_count > 0
+            else None
+        )
+        avg_realized_pct = (
+            (sum(realized_pcts, Decimal("0")) / Decimal(len(realized_pcts))).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_EVEN
+            )
+            if realized_pcts
+            else None
+        )
+        filtered = (
+            enriched_all
+            if status == "ALL"
+            else [item for item in enriched_all if item["status"] == status]
+        )
+        return {
+            "trades": filtered,
+            "taken_setup_ids": list(dict.fromkeys(taken_setup_ids)),
+            "summary": {
+                "open_count": open_count,
+                "closed_count": closed_count,
+                "wins": wins,
+                "win_rate_pct": str(win_rate) if win_rate is not None else None,
+                "avg_realized_pnl_pct": str(avg_realized_pct) if avg_realized_pct is not None else None,
+                "total_realized_pnl_usd": str(total_realized_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
+                if has_realized_usd
+                else None,
+                "total_unrealized_pnl_usd": str(total_unrealized_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
+                if has_unrealized_usd
+                else None,
+            },
+        }
+
+    @app.post("/api/journal")
+    async def api_open_journal_trade(req: JournalOpenRequest) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        setup_row: dict[str, Any] | None = None
+        if req.setup_id:
+            setup_row = store.get_opportunity_setup_by_id(req.setup_id)
+            if setup_row is None:
+                raise HTTPException(status_code=404, detail=f"Setup '{req.setup_id}' not found")
+
+        sym = (req.asset_symbol or (setup_row["asset_symbol"] if setup_row else "")).strip().upper()
+        if not sym:
+            raise HTTPException(status_code=400, detail="asset_symbol or valid setup_id is required")
+        direction = req.direction or (str(setup_row["direction"]) if setup_row else "LONG")
+        disp_name = req.display_name or (str(setup_row["display_name"]) if setup_row else sym)
+        proto_slug = req.protocol_slug or (setup_row.get("protocol_slug") if setup_row else None)
+
+        explicit_entry = _parse_optional_positive_decimal(req.entry_price_usd, field_name="entry_price_usd")
+        if explicit_entry is not None:
+            entry_px = explicit_entry
+        else:
+            raw_setup_px = str(setup_row["reference_price_usd"]) if (setup_row and setup_row.get("reference_price_usd")) else None
+            entry_px = to_decimal(raw_setup_px)
+            if entry_px <= Decimal("0"):
+                live_map = await fetch_live_hl_mark_prices(use_cache=True)
+                entry_px = live_map.get(sym, Decimal("0"))
+        if entry_px <= Decimal("0") or entry_px > _MAX_JOURNAL_USD:
+            raise HTTPException(status_code=400, detail="Valid positive entry_price_usd is required")
+
+        inv_px = _parse_optional_positive_decimal(req.invalidation_price_usd, field_name="invalidation_price_usd")
+        size_d = _parse_optional_positive_decimal(req.size_usd, field_name="size_usd")
+        trade = store.open_journal_trade(
+            asset_symbol=sym,
+            direction=direction,
+            entry_price_usd=entry_px,
+            display_name=disp_name,
+            setup_id=req.setup_id,
+            protocol_slug=proto_slug,
+            invalidation_price_usd=inv_px,
+            size_usd=size_d,
+            notes=req.notes,
+        )
+        return {"status": "ok", "trade": trade}
+
+    @app.post("/api/journal/{trade_id}/close")
+    async def api_close_journal_trade(trade_id: str, req: JournalCloseRequest | None = None) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        existing = store.get_journal_trade(trade_id)
+        if existing is None:
+            raise HTTPException(status_code=404, detail=f"Trade '{trade_id}' not found")
+        if existing["status"] == "CLOSED":
+            return {"status": "ok", "trade": existing}
+        explicit_exit = _parse_optional_positive_decimal(
+            req.exit_price_usd if req else None,
+            field_name="exit_price_usd",
+        )
+        if explicit_exit is not None:
+            exit_px = explicit_exit
+        else:
+            live_map = await fetch_live_hl_mark_prices(use_cache=False)
+            exit_px = live_map.get(str(existing["asset_symbol"]).upper(), Decimal("0"))
+        if exit_px <= Decimal("0") or exit_px > _MAX_JOURNAL_USD:
+            raise HTTPException(status_code=400, detail="Could not fetch live exit price; pass explicit exit_price_usd")
+        try:
+            closed = store.close_journal_trade(
+                trade_id,
+                exit_price_usd=exit_px,
+                notes=req.notes if req else None,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"status": "ok", "trade": closed}
+
+    @app.delete("/api/journal/{trade_id}")
+    async def api_delete_journal_trade(trade_id: str) -> dict[str, Any]:
+        store = BiTemporalStore(db_path)
+        deleted = store.delete_journal_trade(trade_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"Trade '{trade_id}' not found")
+        return {"status": "ok", "trade_id": trade_id}
 
     @app.get("/api/receipts/{receipt_id}")
     def api_get_receipt(receipt_id: str) -> dict[str, Any]:

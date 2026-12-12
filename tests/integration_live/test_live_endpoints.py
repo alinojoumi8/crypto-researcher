@@ -307,3 +307,44 @@ async def test_live_opportunities_engine_universe_core_trio_and_shadow_cex_flows
     if rcpt is not None:
         assert rcpt.status == EvidenceStatus.VERIFIED
         assert summary is not None
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_live_trader_upgrades_charts_unlocks_and_solana_cex_flows() -> None:
+    """Gate V7.2 (ZERO MOCKS): Live Hyperliquid OHLCV candles, DefiLlama unlock cliffs & Solana Helius CEX flows."""
+    from crux.opportunities.cex_flows import evaluate_cex_flow_confirmation
+    from crux.opportunities.charts import fetch_asset_mini_chart, fetch_live_hl_mark_prices
+    from crux.opportunities.unlocks import fetch_unlock_cliff_for_asset
+    from crux.schemas.opportunity import SetupDirection
+
+    # 1. Live Hyperliquid 48h OHLCV candles & live mark prices
+    chart = await fetch_asset_mini_chart(symbol="HYPE", hours=48, interval="1h", use_cache=False)
+    assert chart["source"] == "hyperliquid"
+    assert len(chart["candles"]) >= 24
+    assert Decimal(chart["latest_price"]) > Decimal("0")
+
+    mids = await fetch_live_hl_mark_prices(use_cache=False)
+    assert "BTC" in mids and mids["BTC"] > Decimal("10000")
+
+    # 2. Live DefiLlama emissions unlock cliff schedule for Arbitrum
+    reg = load_registry(Path("crux-vault"))
+    u_sum, u_rcpt = await fetch_unlock_cliff_for_asset(
+        asset_symbol="ARB",
+        entry=reg["arbitrum"],
+        reference_price_usd=Decimal("0.50"),
+    )
+    assert u_sum is not None and u_rcpt is not None
+    assert u_rcpt.status == EvidenceStatus.VERIFIED
+    assert u_rcpt.source_id == "defillama_emissions:arbitrum"
+
+    # 3. Live Solana SPL CEX flow evaluation on Jupiter (Helius 24h CEX ATAs when key present, else largest-accounts fallback)
+    load_local_env()
+    ev = await evaluate_cex_flow_confirmation(
+        entry=reg["jupiter"],
+        direction=SetupDirection.LONG,
+        reference_price_usd=Decimal("0.50"),
+        vault_dir=Path("crux-vault"),
+    )
+    assert ev.receipt is not None and ev.receipt.status == EvidenceStatus.VERIFIED
+    assert ev.note is not None
