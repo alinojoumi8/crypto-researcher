@@ -3,8 +3,8 @@
 FROM python:3.13-slim
 
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin crux-sandbox \
-    && mkdir -p /app /vault /out \
-    && chown -R crux-sandbox:crux-sandbox /app /out
+    && mkdir -p /app /vault /out /runtime/ledger \
+    && chown -R crux-sandbox:crux-sandbox /app /out /runtime
 
 WORKDIR /app
 COPY pyproject.toml README.md ./
